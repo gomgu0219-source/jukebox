@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>주크박스</title>
+  <title>곰구박스</title>
   <style>
 * { box-sizing: border-box; }
 
@@ -52,6 +52,8 @@ body.has-image #app { background: color-mix(in srgb, var(--bg) 88%, transparent)
 
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 h1 { font-size: 22px; margin: 0; }
+.logo { color: inherit; text-decoration: none; }
+.logo:hover { color: var(--accent); }
 .room-info { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .room-code b { color: var(--text); letter-spacing: .05em; }
 .badge { background: var(--accent); color: #fff; border-radius: 4px; padding: 2px 6px; font-size: 12px; }
@@ -89,6 +91,12 @@ h1 { font-size: 22px; margin: 0; }
 
 .list-loader { margin-top: 8px; width: 200px; height: 200px; }
 
+.queue-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 24px 0 8px; }
+.queue-head .queue-title { margin: 0; }
+.duck { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); display: grid; gap: 6px; font-size: 13px; }
+.duck label { display: flex; align-items: center; gap: 8px; }
+.duck input[type="range"] { width: 120px; accent-color: var(--accent); }
+
 .queue-title { font-size: 16px; margin: 24px 0 8px; }
 .queue-title span { color: var(--muted); font-weight: normal; font-size: 13px; }
 .queue { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
@@ -112,7 +120,7 @@ h1 { font-size: 22px; margin: 0; }
 <body>
   <main id="app">
     <header class="top">
-      <h1>주크박스</h1>
+      <h1><a href="./" class="logo" title="첫 화면으로">곰구박스</a></h1>
       <div id="roomInfo" class="room-info" hidden>
         <span id="hostBadge" class="badge" hidden>방장</span>
         <span id="roomName" class="room-name"></span>
@@ -137,7 +145,7 @@ h1 { font-size: 22px; margin: 0; }
     <!-- 방 화면 -->
     <section id="room" hidden>
       <form id="saveForm" class="panel" hidden>
-        <label>방 이름 <input id="saveName" type="text" maxlength="30" placeholder="예: 우미오토시 탁" autocomplete="off"></label>
+        <label>방 이름 <input id="saveName" type="text" maxlength="30" placeholder="예: 곰구 세션" autocomplete="off"></label>
         <div class="row">
           <button class="btn primary" type="submit">저장</button>
           <button id="saveCancel" class="btn" type="button">닫기</button>
@@ -189,7 +197,16 @@ h1 { font-size: 22px; margin: 0; }
       <div id="listLoader" class="list-loader" hidden></div>
       <p id="guestNote" class="note" hidden>곡 추가와 재생 조작은 방장만 할 수 있습니다. 볼륨은 각자 조절됩니다.</p>
 
-      <h2 class="queue-title">대기열 <span id="queueCount"></span></h2>
+      <div id="duckBox" class="duck" hidden>
+        <label><input id="duckOn" type="checkbox" checked> 코코포리아에서 소리가 나면 곰구박스 볼륨 줄이기</label>
+        <label class="duck-level">줄인 볼륨 <input id="duckLevel" type="range" min="0" max="100" value="30"> <span id="duckLevelText">30%</span></label>
+        <span id="duckState" class="note"></span>
+      </div>
+
+      <div class="queue-head">
+        <h2 class="queue-title">대기열 <span id="queueCount"></span></h2>
+        <button id="clearQueue" class="btn small" hidden>전체 삭제</button>
+      </div>
       <ol id="queue" class="queue"></ol>
     </section>
   </main>
@@ -455,6 +472,9 @@ function reduce(state, action, now) {
       return { ...s, repeat: REPEAT_MODES[(i + 1) % REPEAT_MODES.length] };
     }
 
+    case 'clear':
+      return startAt({ ...s, queue: [], failed: [] }, -1, now);
+
     case 'setTheme':
       return { ...s, theme: sanitizeTheme(action.theme) };
 
@@ -508,6 +528,8 @@ const el = {
   savedRooms: $('savedRooms'), saveForm: $('saveForm'), saveName: $('saveName'), saveCancel: $('saveCancel'),
   themePanel: $('themePanel'), themeMode: $('themeMode'), themeAccent: $('themeAccent'), themeBg: $('themeBg'),
   themeImage: $('themeImage'), themeReset: $('themeReset'), themeClose: $('themeClose'),
+  clearQueue: $('clearQueue'), duckBox: $('duckBox'), duckOn: $('duckOn'), duckLevel: $('duckLevel'),
+  duckLevelText: $('duckLevelText'), duckState: $('duckState'),
 };
 
 // 참가자가 저장한 방 (이 브라우저에만 보관)
@@ -797,6 +819,12 @@ function setupControls() {
   el.volume.oninput = () => { muted = false; applyVolume(); };
   el.mute.onclick = () => { muted = !muted; applyVolume(); };
   applyVolume();
+  setupDuck();
+
+  el.clearQueue.onclick = () => {
+    if (!confirm('대기열의 곡을 모두 지울까요?')) return;
+    dispatch({ type: 'clear' });
+  };
 }
 
 let muted = false;
@@ -804,8 +832,46 @@ function applyVolume() {
   el.mute.textContent = muted ? '🔇' : '🔊';
   try { localStorage.setItem('jukebox-volume', JSON.stringify({ volume: +el.volume.value, muted })); } catch { /* 무시 */ }
   if (!playerReady) return;
-  player.setVolume(+el.volume.value);
+  player.setVolume(Math.round(+el.volume.value * duckFactor));
   if (muted) player.mute(); else player.unMute();
+}
+
+// ───────── 미니무브 연동: 코코포리아 소리가 나면 볼륨 줄이기 (내 화면만) ─────────
+let duckFactor = 1;       // 지금 적용 중인 배율 (서서히 바뀜)
+let ccfPlaying = false;
+let fadeTimer = 0;
+function duckTarget() {
+  return ccfPlaying && el.duckOn.checked ? +el.duckLevel.value / 100 : 1;
+}
+function fadeDuck() {
+  clearInterval(fadeTimer);
+  const target = duckTarget();
+  fadeTimer = setInterval(() => {
+    const step = 0.08;
+    duckFactor = Math.abs(target - duckFactor) <= step ? target : duckFactor + Math.sign(target - duckFactor) * step;
+    applyVolume();
+    if (duckFactor === target) clearInterval(fadeTimer);
+  }, 60);
+  el.duckState.textContent = ccfPlaying ? '코코포리아 소리 감지됨' : '';
+}
+function setupDuck() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('jukebox-duck')); } catch { /* 무시 */ }
+  if (saved) { el.duckOn.checked = saved.on !== false; el.duckLevel.value = saved.level ?? 30; }
+  const save = () => {
+    el.duckLevelText.textContent = el.duckLevel.value + '%';
+    try { localStorage.setItem('jukebox-duck', JSON.stringify({ on: el.duckOn.checked, level: +el.duckLevel.value })); } catch { /* 무시 */ }
+    fadeDuck();
+  };
+  el.duckOn.onchange = save;
+  el.duckLevel.oninput = save;
+  el.duckLevelText.textContent = el.duckLevel.value + '%';
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.source !== 'ccf-minimove') return;
+    if (e.data.type === 'hello') el.duckBox.hidden = false;
+    if (e.data.type === 'ccf-bgm') { el.duckBox.hidden = false; ccfPlaying = !!e.data.playing; fadeDuck(); }
+  });
+  window.postMessage({ type: 'jukebox-ping' }, location.origin);
 }
 
 async function fetchTitle(videoId) {
@@ -1076,6 +1142,7 @@ function render(s) {
   el.addForm.hidden = !host;
   el.guestNote.hidden = host;
   el.themeToggle.hidden = !host;
+  el.clearQueue.hidden = !host || !s.queue.length;
   el.saveToggle.hidden = false;
   const bm = host ? null : bookmarkOf(roomId);
   const savedName = host ? (s.saved ? s.name : '') : (bm ? bm.name : (s.saved ? s.name : ''));
