@@ -1,0 +1,143 @@
+* { box-sizing: border-box; }
+
+:root {
+  --bg: #16161a;
+  --panel: #222228;
+  --line: #34343c;
+  --text: #ececf1;
+  --muted: #9a9aa6;
+  --accent: #4ea1ff;
+  --danger: #ff6b6b;
+}
+:root[data-mode="light"] {
+  --panel: #ffffff;
+  --line: #d9d9e0;
+  --text: #1b1b1f;
+  --muted: #6b6b76;
+  --danger: #d93a3a;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--bg);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  color: var(--text);
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  font-size: 15px;
+}
+
+#app { max-width: 640px; margin: 0 auto; padding: 20px 16px 60px; }
+/* 배경 이미지가 있을 때 글자가 잘 보이도록 내용 영역에 반투명 바탕 */
+body.has-image #app { background: color-mix(in srgb, var(--bg) 88%, transparent); border-radius: 12px; margin-top: 16px; margin-bottom: 16px; }
+.room-name { color: var(--text); font-weight: 600; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 14px; display: grid; gap: 10px; }
+.panel label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+.panel input[type="text"], .panel input[type="url"], .panel select {
+  background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: inherit;
+}
+.panel input[type="color"] { width: 60px; height: 32px; border: 1px solid var(--line); border-radius: 6px; background: none; padding: 2px; }
+.panel .row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 22px; margin: 0; }
+.logo { color: inherit; text-decoration: none; }
+.logo:hover { color: var(--accent); }
+.room-info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); margin-top: 10px; }
+.account { display: flex; align-items: center; gap: 8px; }
+.room-code b { color: var(--text); letter-spacing: .05em; }
+.badge { background: var(--accent); color: #fff; border-radius: 4px; padding: 2px 6px; font-size: 12px; }
+
+.status { color: var(--muted); min-height: 1.2em; margin: 10px 0; }
+.lead { color: var(--muted); line-height: 1.6; }
+.note { color: var(--muted); font-size: 13px; }
+
+.btn {
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px;
+  padding: 8px 12px; font: inherit; cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.small { padding: 4px 8px; font-size: 13px; }
+.btn.start { width: 100%; margin-bottom: 12px; padding: 12px; font-size: 16px; }
+
+/* 유튜브 규정: 플레이어는 최소 200x200 이상, 가리지 않고 보이게 */
+.player-wrap { background: #000; border-radius: 8px; overflow: hidden; width: 100%; max-width: 400px; min-width: 200px; height: 225px; }
+.player-wrap iframe, #player { width: 100%; height: 100%; display: block; }
+
+.now-playing { margin: 10px 0 14px; font-weight: 600; word-break: break-all; }
+
+.controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.host-controls { display: flex; gap: 6px; }
+.volume { display: flex; align-items: center; gap: 8px; }
+.volume input { width: 140px; accent-color: var(--accent); }
+
+.add-form { display: flex; gap: 8px; margin-top: 16px; }
+.add-form input {
+  flex: 1; background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: inherit;
+}
+
+.list-loader { margin-top: 8px; width: 200px; height: 200px; }
+
+.queue-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 24px 0 8px; }
+.queue-head .queue-title { margin: 0; }
+
+.queue-title { font-size: 16px; margin: 24px 0 8px; }
+.queue-title span { color: var(--muted); font-weight: normal; font-size: 13px; }
+.queue { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.queue li { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.queue li.current { background: rgba(78, 161, 255, .12); }
+.queue li.failed .title { color: var(--danger); text-decoration: line-through; }
+.queue .num { width: 24px; color: var(--muted); text-align: right; flex: none; }
+.queue .title { flex: 1; word-break: break-all; }
+.queue .memo { flex: none; width: 92px; font-size: 12px; padding: 3px 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font-family: inherit; }
+.queue .memo::placeholder { color: var(--muted); }
+.queue .tag { font-size: 12px; color: var(--danger); flex: none; }
+.queue .actions { display: flex; gap: 4px; flex: none; }
+.queue .empty { color: var(--muted); justify-content: center; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  background: #333; color: #fff; padding: 10px 16px; border-radius: 6px; max-width: 90vw;
+}
+
+[hidden] { display: none !important; }
+
+/* 재생 위치 */
+.progress { display: flex; align-items: center; gap: 8px; margin: -6px 0 12px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.progress input { flex: 1; accent-color: var(--accent); }
+.progress input:disabled { opacity: .6; }
+
+/* 대기열 도구·끌어서 옮기기 */
+.queue-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.queue li[draggable="true"] { cursor: grab; }
+.queue li.dragging { opacity: .4; }
+.queue li.drop-target { box-shadow: inset 0 2px 0 var(--accent); }
+
+/* 휴대폰 화면 */
+@media (max-width: 600px) {
+  #app { padding: 12px 10px 48px; }
+  h1 { font-size: 20px; }
+  .btn { padding: 8px 10px; }
+  .btn.small { padding: 6px 8px; }
+  .player-wrap { max-width: none; height: 200px; }
+  .controls { gap: 8px; }
+  .volume input { width: 110px; }
+  .queue-head { flex-wrap: wrap; }
+  .queue li { flex-wrap: wrap; row-gap: 6px; }
+  .queue .title { flex: 1 1 calc(100% - 40px); }
+  .queue .memo { order: 3; flex: 1 1 auto; width: auto; margin-left: 32px; }
+  .queue .tag { order: 4; }
+  .queue .actions { order: 5; margin-left: auto; }
+  .add-form input, .panel input[type="text"] { font-size: 16px; } /* 아이폰 자동 확대 방지 */
+}
+
+.notice { background: var(--accent); color: #fff; text-align: center; padding: 8px 12px; font-size: 14px; }
+.notice a { color: #fff; font-weight: 700; text-decoration: underline; }
+.presence { color: var(--muted); font-size: 13px; margin: 6px 0 0; min-height: 1em; word-break: keep-all; }
+.host-controls { flex-wrap: wrap; }

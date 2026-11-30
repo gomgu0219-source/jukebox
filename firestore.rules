@@ -1,0 +1,106 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function roomDoc(roomId) { return get(/databases/$(database)/documents/rooms/$(roomId)).data; }
+    // 방장(만든 사람) 또는 공동 방장
+    function isHostOf(r) { return r.hostId == request.auth.uid || request.auth.uid in r.get('coHosts', []); }
+
+    // 방: 링크(방 코드)를 아는 사람만 읽을 수 있고, 다른 사람 방 목록 조회는 불가
+    match /rooms/{roomId} {
+      allow get: if request.auth != null;
+      // 내가 만든 방 목록 (저장한 방 보기, 1회용 방 정리용)
+      allow list: if request.auth != null && resource.data.hostId == request.auth.uid;
+
+      // 방 만들기: 같은 일괄 저장에서 users/{uid}.lastRoomAt 을 지금 시각으로 바꿔야 함 (30초 제한은 users 규칙에서)
+      allow create: if request.auth != null
+        && request.resource.data.hostId == request.auth.uid
+        && request.resource.data.queue.size() == 0
+        && request.resource.data.playId == 0
+        && request.resource.data.get('coHosts', []).size() == 0
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastRoomAt == request.time;
+
+      allow update: if request.auth != null && (
+        // 방장: 공동 방장 관리, 방장 넘기기(공동 방장에게만)까지 모두 가능
+        (resource.data.hostId == request.auth.uid
+          && (request.resource.data.hostId == resource.data.hostId
+              || request.resource.data.hostId in resource.data.get('coHosts', []))
+          && request.resource.data.queue.size() <= 200
+          && request.resource.data.get('coHosts', []).size() <= 10)
+        ||
+        // 공동 방장: 방장·공동 방장 목록은 못 바꿈
+        (request.auth.uid in resource.data.get('coHosts', [])
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['hostId', 'coHosts', 'coHostNames', 'saved', 'name', 'expiresAt'])
+          && request.resource.data.queue.size() <= 200)
+        ||
+        // 참가자: 곡이 끝났을 때 다음 곡으로 넘기는 것만 가능 (방장이 정한 곡 끝 시점 이후에만)
+        (request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['index', 'startedAt', 'paused', 'pausedPos', 'playId', 'advanceAfter'])
+          && request.resource.data.playId == resource.data.playId + 1
+          && resource.data.paused == false
+          && request.time.toMillis() >= resource.data.get('advanceAfter', 0)
+          && request.resource.data.advanceAfter == request.resource.data.startedAt + 60000)
+        ||
+        // 초대 링크로 공동 방장 되기: 자기 자신만 추가, 초대 코드가 맞아야 함
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coHosts', 'coHostNames'])
+          && request.resource.data.coHosts.hasAll(resource.data.get('coHosts', []))
+          && request.resource.data.coHosts.size() == resource.data.get('coHosts', []).size() + 1
+          && request.auth.uid in request.resource.data.coHosts
+          && request.resource.data.coHosts.size() <= 10
+          && request.resource.data.get('coHostNames', {}).diff(resource.data.get('coHostNames', {})).affectedKeys().hasOnly([request.auth.uid])
+          && exists(/databases/$(database)/documents/invites/$(roomId))
+          && getAfter(/databases/$(database)/documents/claims/$(roomId + '_' + request.auth.uid)).data.code
+             == get(/databases/$(database)/documents/invites/$(roomId)).data.code)
+      );
+
+      allow delete: if request.auth != null && resource.data.hostId == request.auth.uid;
+    }
+
+    // 곡 메모: 그 방의 방장·공동 방장만 읽고 쓸 수 있음
+    match /memos/{roomId} {
+      allow read, write: if request.auth != null && isHostOf(roomDoc(roomId));
+      allow delete: if request.auth != null && (!exists(/databases/$(database)/documents/rooms/$(roomId)) || isHostOf(roomDoc(roomId)));
+    }
+
+    // 방에 올린 배경 이미지: 방 사람 누구나 보기, 방장·공동 방장만 올리기
+    match /backgrounds/{roomId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && isHostOf(roomDoc(roomId))
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 1000000
+        && request.resource.data.data.matches('data:image/(jpeg|png|webp);base64,.*');
+      allow delete: if request.auth != null && (!exists(/databases/$(database)/documents/rooms/$(roomId)) || roomDoc(roomId).hostId == request.auth.uid);
+    }
+
+    // 공동 방장 초대 코드: 방장만
+    match /invites/{roomId} {
+      allow read, write: if request.auth != null && roomDoc(roomId).hostId == request.auth.uid;
+      allow delete: if request.auth != null && (!exists(/databases/$(database)/documents/rooms/$(roomId)) || roomDoc(roomId).hostId == request.auth.uid);
+    }
+
+    // 초대 코드 제출: 각자 자기 것만 쓰기 (읽기 불가)
+    match /claims/{claimId} {
+      allow create, update: if request.auth != null
+        && claimId.split('_').size() == 2
+        && claimId.split('_')[1] == request.auth.uid
+        && request.resource.data.code is string
+        && request.resource.data.code.size() <= 40;
+    }
+
+    // 내 정보 (저장·참가한 방 목록). 방 만들기 시각은 30초에 한 번만 바꿀 수 있음
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.get('bookmarks', []).size() <= 100
+        && (!request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasAny(['lastRoomAt'])
+            || (request.resource.data.lastRoomAt == request.time
+                && (resource == null || !('lastRoomAt' in resource.data)
+                    || request.time > resource.data.lastRoomAt + duration.value(30, 's'))));
+    }
+
+    // 시각 맞추기용 (각자 자기 문서만)
+    match /clock/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
