@@ -106,7 +106,6 @@ h1 { font-size: 22px; margin: 0; }
 .queue .title { flex: 1; word-break: break-all; }
 .queue .memo { flex: none; width: 92px; font-size: 12px; padding: 3px 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font-family: inherit; }
 .queue .memo::placeholder { color: var(--muted); }
-.queue .memo-tag { flex: none; max-width: 110px; font-size: 12px; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue .tag { font-size: 12px; color: var(--danger); flex: none; }
 .queue .actions { display: flex; gap: 4px; flex: none; }
 .queue .empty { color: var(--muted); justify-content: center; }
@@ -677,7 +676,11 @@ async function loadSavedRooms() {
       r.mine
         ? smallBtn('삭제', '이 방 삭제', async () => {
           if (!confirm(`'${r.name}' 방을 삭제할까요? 참가자 모두에게서 사라지며 되돌릴 수 없습니다.`)) return;
-          try { await deleteDoc(doc(db, 'rooms', r.id)); li.remove(); } catch { toast('삭제하지 못했습니다.'); }
+          try {
+            await deleteDoc(doc(db, 'memos', r.id)).catch(() => {});
+            await deleteDoc(doc(db, 'rooms', r.id));
+            li.remove();
+          } catch { toast('삭제하지 못했습니다.'); }
         })
         : smallBtn('목록에서 빼기', '내 목록에서만 제거', () => {
           saveBookmarks(loadBookmarks().filter((b) => b.id !== r.id));
@@ -725,6 +728,18 @@ function enterRoom(id) {
     console.error(e);
     setStatus('연결이 끊겼습니다. 다시 연결하는 중…');
   });
+
+  memoRef = doc(db, 'memos', id);
+  let memoSub = null;
+  const watchMemos = () => {
+    if (memoSub || !isHost()) return;
+    memoSub = onSnapshot(memoRef, (snap) => {
+      memos = (snap.exists() && snap.data().items) || {};
+      const s = current();
+      if (s) render(s);
+    }, (e) => console.warn('메모 불러오기 실패', e));
+  };
+  setInterval(watchMemos, 1000);
 
   setupControls();
   createPlayer();
@@ -1154,20 +1169,20 @@ function render(s) {
       memo.type = 'text';
       memo.maxLength = 40;
       memo.placeholder = '메모';
-      memo.value = t.memo || '';
-      memo.title = '참고용 메모 (방 전원에게 보임)';
+      memo.value = memos[t.key] || '';
+      memo.title = '방장만 보이는 메모';
       const commit = () => {
-        if ((t.memo || '') !== memo.value.trim()) dispatch({ type: 'setMemo', key: t.key, memo: memo.value });
+        const v = sanitizeMemo(memo.value);
+        if ((memos[t.key] || '') === v) return;
+        memos[t.key] = v;
+        setDoc(memoRef, { items: { [t.key]: v } }, { merge: true }).catch((e) => {
+          console.warn('메모 저장 실패', e);
+          toast('메모를 저장하지 못했습니다.');
+        });
       };
       memo.addEventListener('keydown', (e) => { if (e.key === 'Enter') memo.blur(); });
       memo.addEventListener('blur', () => { commit(); if (queueDirty) setTimeout(() => render(current()), 0); });
       li.append(memo);
-    } else if (t.memo) {
-      const tag = document.createElement('span');
-      tag.className = 'memo-tag';
-      tag.textContent = t.memo;
-      tag.title = t.memo;
-      li.append(tag);
     }
     const title = document.createElement('span');
     title.className = 'title';
@@ -1196,6 +1211,8 @@ function render(s) {
 }
 
 let queueDirty = false;
+let memos = {};          // 곡 key → 메모 (방장만 읽고 쓸 수 있는 별도 문서)
+let memoRef = null;
 
 function smallBtn(text, title, onClick) {
   const b = document.createElement('button');
