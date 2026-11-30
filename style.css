@@ -155,3 +155,9 @@ h1 { font-size: 22px; margin: 0; }
   90%  { transform: translateY(-2px) scale(1, 1); }
   100% { transform: translateY(0) scale(1, 1); }
 }
+
+/* 듣기 시작 옆 경고 문구 (버튼이 사라지면 같이 숨김) */
+.start-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.start-row .btn.start { flex: 1; width: auto; }
+.start-warn { color: var(--danger); font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+.start[hidden] + .start-warn { display: none; }
