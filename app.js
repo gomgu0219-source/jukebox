@@ -676,6 +676,12 @@ async function backgroundUrl(marker) {
     return '';
   }
 }
+// 강조색 위 글자색: 밝은 강조색이면 어두운 글자, 어두우면 흰 글자
+function onAccent(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? '#1a2e33' : '#fbfbfa';
+}
 async function applyTheme(t) {
   const key = JSON.stringify(t);
   if (key === appliedTheme) return;
@@ -683,6 +689,7 @@ async function applyTheme(t) {
   const root = document.documentElement;
   root.dataset.mode = t.mode;
   root.style.setProperty('--accent', t.accent);
+  root.style.setProperty('--on-accent', onAccent(t.accent));
   root.style.setProperty('--bg', t.bg);
   let url = t.bgImage;
   if (url.startsWith('upload:')) url = await backgroundUrl(url);
