@@ -1,21 +1,22 @@
 * { box-sizing: border-box; }
 
+/* 기본(밝은 모드): Green Ocean + Taupe 팔레트 */
 :root {
-  --bg: #1a2e33;
-  --panel: #234047;
-  --line: #2e5961;
-  --text: #fbfbfa;
-  --muted: #c4ced0;
-  --accent: #55a9a8;
-  --on-accent: #1a2e33;
-  --danger: #ff6b6b;
+  --bg: #fbe8da;
+  --panel: #fff7f1;
+  --line: #bfcfc7;
+  --text: #234449;
+  --muted: #34666f;
+  --accent: #64a2ad;
+  --on-accent: #234449;
+  --danger: #c0392b;
 }
-:root[data-mode="light"] {
-  --panel: #ffffff;
-  --line: #c4ced0;
-  --text: #1a2e33;
-  --muted: #2e5961;
-  --danger: #d93a3a;
+:root[data-mode="dark"] {
+  --panel: #34666f;
+  --line: #64a2ad;
+  --text: #fbe8da;
+  --muted: #bfcfc7;
+  --danger: #ffb4a8;
 }
 
 body {
@@ -104,7 +105,7 @@ h1 { font-size: 22px; margin: 0; }
 
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
-  background: #1a2e33; color: #fbfbfa; padding: 10px 16px; border-radius: 6px; max-width: 90vw;
+  background: #34666f; color: #fbe8da; padding: 10px 16px; border-radius: 6px; max-width: 90vw;
 }
 
 [hidden] { display: none !important; }
