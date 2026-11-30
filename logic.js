@@ -75,8 +75,10 @@ export function randomId(length = 10) {
 }
 
 // 방 꾸미기 기본값 (테마별 기본 배경색)
-export const THEME_BG = { dark: '#16161a', light: '#f4f4f6' };
-export const DEFAULT_THEME = { mode: 'dark', accent: '#4ea1ff', bg: THEME_BG.dark, bgImage: '' };
+export const THEME_BG = { dark: '#1a2e33', light: '#fbfbfa' };
+export const DEFAULT_THEME = { mode: 'dark', accent: '#55a9a8', bg: THEME_BG.dark, bgImage: '' };
+// 예전 기본색으로 저장된 방은 새 기본색으로 보여 줌
+const OLD_DEFAULTS = { accent: '#4ea1ff', bg: ['#16161a', '#f4f4f6'] };
 
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const IMAGE_RE = /^https:\/\/[^\s"'()\\<>]+$/;
@@ -107,8 +109,8 @@ export function sanitizeTheme(t) {
   const mode = x.mode === 'light' ? 'light' : 'dark';
   return {
     mode,
-    accent: COLOR_RE.test(x.accent || '') ? x.accent.toLowerCase() : DEFAULT_THEME.accent,
-    bg: COLOR_RE.test(x.bg || '') ? x.bg.toLowerCase() : THEME_BG[mode],
+    accent: COLOR_RE.test(x.accent || '') && x.accent.toLowerCase() !== OLD_DEFAULTS.accent ? x.accent.toLowerCase() : DEFAULT_THEME.accent,
+    bg: COLOR_RE.test(x.bg || '') && !OLD_DEFAULTS.bg.includes(x.bg.toLowerCase()) ? x.bg.toLowerCase() : THEME_BG[mode],
     bgImage: typeof x.bgImage === 'string' && x.bgImage.length <= 500 && (IMAGE_RE.test(x.bgImage.trim()) || UPLOAD_RE.test(x.bgImage.trim())) ? x.bgImage.trim() : '',
   };
 }
