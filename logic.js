@@ -75,10 +75,10 @@ export function randomId(length = 10) {
 }
 
 // 방 꾸미기 기본값 (테마별 기본 배경색)
-export const THEME_BG = { dark: '#1a2e33', light: '#fbfbfa' };
-export const DEFAULT_THEME = { mode: 'dark', accent: '#55a9a8', bg: THEME_BG.dark, bgImage: '' };
-// 예전 기본색으로 저장된 방은 새 기본색으로 보여 줌
-const OLD_DEFAULTS = { accent: '#4ea1ff', bg: ['#16161a', '#f4f4f6'] };
+export const THEME_BG = { dark: '#24484f', light: '#fbe8da' };
+export const DEFAULT_THEME = { mode: 'light', accent: '#64a2ad', bg: THEME_BG.light, bgImage: '' };
+// 예전 기본색으로 저장된 방은 새 기본 디자인으로 보여 줌
+const OLD_DEFAULTS = { accent: ['#4ea1ff', '#55a9a8'], bg: ['#16161a', '#f4f4f6', '#1a2e33', '#fbfbfa'] };
 
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 const IMAGE_RE = /^https:\/\/[^\s"'()\\<>]+$/;
@@ -105,11 +105,14 @@ export function shuffledOrder(queue, currentKey, rand) {
 
 // 방장이 넣은 꾸미기 값을 안전한 값으로 정리
 export function sanitizeTheme(t) {
-  const x = t || {};
-  const mode = x.mode === 'light' ? 'light' : 'dark';
+  let x = t || {};
+  const isOldColor = (v, list) => !v || list.includes(String(v).toLowerCase());
+  // 예전 기본 디자인(어두운 모드 + 기본색) 그대로인 방은 새 기본 디자인 사용. 배경 이미지는 유지
+  if (x.mode === 'dark' && isOldColor(x.accent, OLD_DEFAULTS.accent) && isOldColor(x.bg, ['#16161a', '#1a2e33'])) x = { ...DEFAULT_THEME, bgImage: x.bgImage };
+  const mode = x.mode === 'dark' ? 'dark' : 'light';
   return {
     mode,
-    accent: COLOR_RE.test(x.accent || '') && x.accent.toLowerCase() !== OLD_DEFAULTS.accent ? x.accent.toLowerCase() : DEFAULT_THEME.accent,
+    accent: COLOR_RE.test(x.accent || '') && !OLD_DEFAULTS.accent.includes(x.accent.toLowerCase()) ? x.accent.toLowerCase() : DEFAULT_THEME.accent,
     bg: COLOR_RE.test(x.bg || '') && !OLD_DEFAULTS.bg.includes(x.bg.toLowerCase()) ? x.bg.toLowerCase() : THEME_BG[mode],
     bgImage: typeof x.bgImage === 'string' && x.bgImage.length <= 500 && (IMAGE_RE.test(x.bgImage.trim()) || UPLOAD_RE.test(x.bgImage.trim())) ? x.bgImage.trim() : '',
   };
