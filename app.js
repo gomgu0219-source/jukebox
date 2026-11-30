@@ -680,7 +680,7 @@ async function backgroundUrl(marker) {
 function onAccent(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? '#1a2e33' : '#fbfbfa';
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? '#234449' : '#fbe8da';
 }
 async function applyTheme(t) {
   const key = JSON.stringify(t);
@@ -929,7 +929,8 @@ function syncLoop() {
 
 // ───────── 재생 위치 표시 ─────────
 function showProgress(pos, dur) {
-  el.timeCur.textContent = fmt(Math.min(pos, dur || pos));
+  // 곡 길이를 아직 모를 때(듣기 시작 전 등)는 오래 비어 있던 방의 엉뚱한 시간이 보이지 않게 표시하지 않음
+  el.timeCur.textContent = dur ? fmt(Math.min(pos, dur)) : '-:--';
   el.timeDur.textContent = dur ? fmt(dur) : '-:--';
 }
 function updateProgress() {
