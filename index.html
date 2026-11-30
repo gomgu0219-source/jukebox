@@ -12,7 +12,7 @@
 <body>
   <main id="app">
     <header class="top">
-      <h1><a href="./" class="logo" title="첫 화면으로">곰구박스</a></h1>
+      <h1><a href="./" class="logo" title="첫 화면으로">곰구박스</a><img id="gomgu" class="gomgu" src="icon.png" alt="" draggable="false"></h1>
       <div class="account">
         <span id="accountName" class="note"></span>
         <button id="loginBtn" class="btn small" hidden>구글로 로그인</button>
@@ -134,6 +134,12 @@
   <div id="toast" class="toast" hidden></div>
 
   <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    document.getElementById('gomgu').addEventListener('click', e => {
+      const el = e.currentTarget;
+      el.classList.remove('boing'); void el.offsetWidth; el.classList.add('boing');
+    });
+  </script>
   <script type="module" src="app.js"></script>
 </body>
 </html>
