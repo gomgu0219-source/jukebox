@@ -163,3 +163,68 @@ h1 { font-size: 22px; margin: 0; }
 .start-row .btn.start { flex: 1; width: auto; }
 .start-warn { color: var(--danger); font-size: 14px; font-weight: 700; margin-bottom: 12px; }
 .start[hidden] + .start-warn { display: none; }
+
+/* ───────── 꾸밈: 그라데이션·카드 ───────── */
+:root { --glow: #f1d5bf; --deep: #34666f; }
+:root[data-mode="dark"] { --glow: #64a2ad; --deep: #1b383d; }
+
+/* 배경 이미지를 안 쓸 때만 그라데이션 배경 (방장이 정한 배경색 기준) */
+body:not(.has-image) {
+  background-image:
+    radial-gradient(900px 520px at 0% 0%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 65%),
+    radial-gradient(800px 560px at 100% 100%, color-mix(in srgb, var(--glow) 75%, transparent), transparent 60%),
+    linear-gradient(160deg, var(--bg), color-mix(in srgb, var(--bg) 82%, var(--accent)));
+}
+
+/* 내용 전체를 반투명 카드로 */
+#app, body.has-image #app {
+  margin: 24px auto;
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 22px;
+  box-shadow: 0 18px 50px color-mix(in srgb, var(--deep) 22%, transparent);
+}
+
+/* 로고 글자 그라데이션 */
+.logo {
+  background: linear-gradient(120deg, var(--text), var(--accent));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.logo:hover { color: transparent; filter: brightness(1.1); }
+
+/* 버튼 */
+.btn { border-radius: 10px; transition: transform .12s, box-shadow .12s, border-color .12s; }
+.btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px color-mix(in srgb, var(--deep) 15%, transparent); }
+.btn:active { transform: translateY(0); box-shadow: none; }
+.btn.primary {
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--deep)));
+  border-color: transparent;
+}
+.btn.start {
+  border-radius: 14px; font-weight: 700; letter-spacing: .02em;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 85%, var(--glow)), var(--accent) 50%, color-mix(in srgb, var(--accent) 65%, var(--deep)));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.badge { border-radius: 999px; padding: 2px 9px; background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--deep))); }
+
+/* 입력칸 */
+.add-form input, .panel input[type="text"], .panel input[type="url"], .panel select, .queue .memo { border-radius: 10px; }
+.add-form input:focus, .panel input:focus, .queue .memo:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+/* 플레이어·패널 */
+.player-wrap { border-radius: 16px; box-shadow: 0 12px 30px color-mix(in srgb, var(--deep) 30%, transparent); }
+.panel { border-radius: 14px; }
+
+/* 대기열: 둥근 줄, 지금 곡은 그라데이션 */
+.queue { border-top: none; display: grid; gap: 6px; }
+.queue li { border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 12px; padding: 8px 10px; background: color-mix(in srgb, var(--panel) 60%, transparent); }
+.queue li.current {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--glow) 30%, transparent));
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.toast { border-radius: 12px; background: linear-gradient(135deg, var(--deep), color-mix(in srgb, var(--deep) 60%, var(--accent))); color: #fbe8da; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+
+@media (max-width: 600px) {
+  #app, body.has-image #app { margin: 10px 8px; border-radius: 18px; }
+}
