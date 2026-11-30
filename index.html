@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>주크박스</title>
+  <style>
+* { box-sizing: border-box; }
+
+:root {
+  --bg: #16161a;
+  --panel: #222228;
+  --line: #34343c;
+  --text: #ececf1;
+  --muted: #9a9aa6;
+  --accent: #4ea1ff;
+  --danger: #ff6b6b;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  font-size: 15px;
+}
+
+#app { max-width: 640px; margin: 0 auto; padding: 20px 16px 60px; }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 22px; margin: 0; }
+.room-info { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.room-code b { color: var(--text); letter-spacing: .05em; }
+.badge { background: var(--accent); color: #fff; border-radius: 4px; padding: 2px 6px; font-size: 12px; }
+
+.status { color: var(--muted); min-height: 1.2em; margin: 10px 0; }
+.lead { color: var(--muted); line-height: 1.6; }
+.note { color: var(--muted); font-size: 13px; }
+
+.btn {
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px;
+  padding: 8px 12px; font: inherit; cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.small { padding: 4px 8px; font-size: 13px; }
+.btn.start { width: 100%; margin-bottom: 12px; padding: 12px; font-size: 16px; }
+
+/* 유튜브 규정: 플레이어는 최소 200x200 이상, 가리지 않고 보이게 */
+.player-wrap { background: #000; border-radius: 8px; overflow: hidden; width: 100%; max-width: 400px; min-width: 200px; height: 225px; }
+.player-wrap iframe, #player { width: 100%; height: 100%; display: block; }
+
+.now-playing { margin: 10px 0 14px; font-weight: 600; word-break: break-all; }
+
+.controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.host-controls { display: flex; gap: 6px; }
+.volume { display: flex; align-items: center; gap: 8px; }
+.volume input { width: 140px; accent-color: var(--accent); }
+
+.add-form { display: flex; gap: 8px; margin-top: 16px; }
+.add-form input {
+  flex: 1; background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: inherit;
+}
+
+.queue-title { font-size: 16px; margin: 24px 0 8px; }
+.queue-title span { color: var(--muted); font-weight: normal; font-size: 13px; }
+.queue { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.queue li { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.queue li.current { background: rgba(78, 161, 255, .12); }
+.queue li.failed .title { color: var(--danger); text-decoration: line-through; }
+.queue .num { width: 24px; color: var(--muted); text-align: right; flex: none; }
+.queue .title { flex: 1; word-break: break-all; }
+.queue .tag { font-size: 12px; color: var(--danger); flex: none; }
+.queue .actions { display: flex; gap: 4px; flex: none; }
+.queue .empty { color: var(--muted); justify-content: center; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  background: #333; color: #fff; padding: 10px 16px; border-radius: 6px; max-width: 90vw;
+}
+
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <main id="app">
+    <header class="top">
+      <h1>주크박스</h1>
+      <div id="roomInfo" class="room-info" hidden>
+        <span id="hostBadge" class="badge" hidden>방장</span>
+        <span class="room-code">방 코드 <b id="roomCode"></b></span>
+        <button id="copyLink" class="btn small">링크 복사</button>
+      </div>
+    </header>
+
+    <p id="status" class="status">불러오는 중…</p>
+
+    <!-- 방 만들기 화면 -->
+    <section id="lobby" hidden>
+      <p class="lead">방을 만든 뒤 링크를 참가자에게 보내 주세요.<br>같은 링크로 들어온 사람은 모두 같은 곡을 동시에 듣습니다.</p>
+      <button id="createRoom" class="btn primary">새 방 만들기</button>
+    </section>
+
+    <!-- 방 화면 -->
+    <section id="room" hidden>
+      <button id="startListening" class="btn primary start">▶ 듣기 시작</button>
+
+      <div class="player-wrap">
+        <div id="player"></div>
+      </div>
+      <p id="nowPlaying" class="now-playing">재생 중인 곡 없음</p>
+
+      <div class="controls">
+        <div id="hostControls" class="host-controls" hidden>
+          <button id="prevBtn" class="btn" title="이전 곡">⏮</button>
+          <button id="pauseBtn" class="btn" title="재생/일시정지">⏯</button>
+          <button id="nextBtn" class="btn" title="다음 곡">⏭</button>
+          <button id="repeatBtn" class="btn" title="반복 방식 바꾸기">반복: 전체</button>
+        </div>
+        <div class="volume">
+          <button id="muteBtn" class="btn" title="음소거">🔊</button>
+          <input id="volume" type="range" min="0" max="100" value="60" aria-label="볼륨">
+        </div>
+      </div>
+
+      <form id="addForm" class="add-form" hidden>
+        <input id="urlInput" type="text" placeholder="유튜브 링크를 붙여 넣으세요" autocomplete="off">
+        <button class="btn primary" type="submit">추가</button>
+      </form>
+      <p id="guestNote" class="note" hidden>곡 추가와 재생 조작은 방장만 할 수 있습니다. 볼륨은 각자 조절됩니다.</p>
+
+      <h2 class="queue-title">대기열 <span id="queueCount"></span></h2>
+      <ol id="queue" class="queue"></ol>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script type="module">
+// Firebase 웹 앱 설정 (공개되어도 되는 값입니다. 접근 제한은 firestore.rules가 담당)
+const firebaseConfig = {
+  apiKey: 'AIzaSyBAq6iQSloijBv6DoBaIfD4i2e9Siu4qiQ',
+  authDomain: 'jukebox-a952d.firebaseapp.com',
+  projectId: 'jukebox-a952d',
+  storageBucket: 'jukebox-a952d.firebasestorage.app',
+  messagingSenderId: '874995263714',
+  appId: '1:874995263714:web:d0e7db1cc3d6f2682316bb',
+};
+
+// 주크박스 동기화 로직 (브라우저와 node 양쪽에서 동작하는 순수 함수 모음)
+//
+// 방 상태(rooms/{roomId} 문서) 구조
+// {
+//   hostId:    방장 uid
+//   queue:     [{ key, videoId, title }]   key는 같은 영상을 두 번 넣어도 구분하기 위한 고유값
+//   index:     지금 재생 중인 곡의 queue 위치 (-1이면 정지)
+//   startedAt: 현재 곡의 0초 지점이 서버 시각으로 언제였는지 (ms)
+//   paused:    일시정지 여부
+//   pausedPos: 일시정지한 위치 (초)
+//   repeat:    'off' | 'all' | 'one'
+//   playId:    재생 위치가 바뀔 때마다 1씩 증가 (곡 전환 중복 방지용)
+//   failed:    재생할 수 없는 곡의 key 목록 (자동으로 건너뜀)
+// }
+
+const REPEAT_MODES = ['off', 'all', 'one'];
+const MAX_QUEUE = 200;
+
+// 모든 사람에게 똑같이 재생 불가능한 유튜브 오류 코드
+// 2: 잘못된 ID, 100: 삭제/비공개, 101·150: 퍼가기 금지
+const UNPLAYABLE_ERRORS = [2, 100, 101, 150];
+
+const ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+function parseYouTubeId(input) {
+  if (typeof input !== 'string') return null;
+  const s = input.trim();
+  if (!s) return null;
+  if (ID_RE.test(s)) return s;
+  let u;
+  try {
+    u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (host === 'youtu.be') {
+    id = u.pathname.slice(1).split('/')[0];
+  } else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    if (u.pathname === '/watch') {
+      id = u.searchParams.get('v');
+    } else {
+      const m = u.pathname.match(/^\/(shorts|embed|live|v)\/([^/?#]+)/);
+      if (m) id = m[2];
+    }
+  }
+  return id && ID_RE.test(id) ? id : null;
+}
+
+const ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
+
+function randomId(length = 10) {
+  const bytes = new Uint8Array(length);
+  globalThis.crypto.getRandomValues(bytes);
+  let out = '';
+  for (const b of bytes) out += ALPHABET[b % ALPHABET.length];
+  return out;
+}
+
+function initialRoom(hostId) {
+  return {
+    hostId,
+    queue: [],
+    index: -1,
+    startedAt: 0,
+    paused: true,
+    pausedPos: 0,
+    repeat: 'all',
+    playId: 0,
+    failed: [],
+  };
+}
+
+// 지금 재생되어야 할 위치(초)
+function expectedPosition(state, now) {
+  if (!state || state.index < 0) return 0;
+  if (state.paused) return state.pausedPos || 0;
+  return Math.max(0, (now - state.startedAt) / 1000);
+}
+
+// start부터 dir 방향으로 재생 가능한 곡을 찾는다. 없으면 -1
+function findPlayable(queue, failed, start, dir, wrap) {
+  const n = queue.length;
+  if (!n) return -1;
+  let i = start;
+  for (let step = 0; step < n; step++) {
+    if (i >= n) {
+      if (!wrap) return -1;
+      i = 0;
+    } else if (i < 0) {
+      if (!wrap) return -1;
+      i = n - 1;
+    }
+    if (!failed.includes(queue[i].key)) return i;
+    i += dir;
+  }
+  return -1;
+}
+
+function startAt(state, index, now) {
+  if (index < 0) {
+    return { ...state, index: -1, startedAt: 0, paused: true, pausedPos: 0, playId: state.playId + 1 };
+  }
+  return { ...state, index, startedAt: now, paused: false, pausedPos: 0, playId: state.playId + 1 };
+}
+
+// 상태 변경. 항상 새 객체를 돌려준다.
+function reduce(state, action, now) {
+  const s = { ...state, queue: state.queue || [], failed: state.failed || [] };
+  const wrap = s.repeat !== 'off';
+
+  switch (action.type) {
+    case 'ended': {
+      const cur = s.queue[s.index];
+      if (s.repeat === 'one' && cur && !s.failed.includes(cur.key)) return startAt(s, s.index, now);
+      return startAt(s, findPlayable(s.queue, s.failed, s.index + 1, 1, wrap), now);
+    }
+
+    case 'error': {
+      const cur = s.queue[s.index];
+      if (!cur || cur.key !== action.key) return s;
+      const failed = s.failed.includes(cur.key) ? s.failed : [...s.failed, cur.key];
+      const next = { ...s, failed };
+      return startAt(next, findPlayable(s.queue, failed, s.index + 1, 1, wrap), now);
+    }
+
+    case 'next':
+      return startAt(s, findPlayable(s.queue, s.failed, s.index + 1, 1, wrap), now);
+
+    case 'prev': {
+      if (s.index >= 0 && expectedPosition(s, now) > 3) return startAt(s, s.index, now);
+      const i = findPlayable(s.queue, s.failed, s.index - 1, -1, wrap);
+      return startAt(s, i >= 0 ? i : s.index, now);
+    }
+
+    case 'play': {
+      const i = action.index;
+      if (i < 0 || i >= s.queue.length) return s;
+      const key = s.queue[i].key;
+      return startAt({ ...s, failed: s.failed.filter((k) => k !== key) }, i, now);
+    }
+
+    case 'togglePause': {
+      if (s.index < 0) {
+        const i = findPlayable(s.queue, [], 0, 1, false);
+        return startAt({ ...s, failed: [] }, i, now);
+      }
+      if (s.paused) {
+        return { ...s, paused: false, startedAt: now - (s.pausedPos || 0) * 1000, playId: s.playId + 1 };
+      }
+      return { ...s, paused: true, pausedPos: expectedPosition(s, now), playId: s.playId + 1 };
+    }
+
+    case 'add': {
+      if (s.queue.length >= MAX_QUEUE) return s;
+      const queue = [...s.queue, action.item];
+      const next = { ...s, queue };
+      if (s.index < 0) return startAt(next, queue.length - 1, now);
+      return next;
+    }
+
+    case 'remove': {
+      const idx = s.queue.findIndex((t) => t.key === action.key);
+      if (idx < 0) return s;
+      const queue = s.queue.filter((_, i) => i !== idx);
+      const failed = s.failed.filter((k) => k !== action.key);
+      const next = { ...s, queue, failed };
+      if (idx < s.index) return { ...next, index: s.index - 1 };
+      if (idx > s.index) return next;
+      // 지금 재생 중인 곡을 지운 경우: 그 자리의 다음 곡으로 넘어감
+      if (s.paused) {
+        const i = findPlayable(queue, failed, idx, 1, wrap);
+        return i < 0 ? startAt(next, -1, now) : { ...next, index: i, pausedPos: 0, playId: s.playId + 1 };
+      }
+      return startAt(next, findPlayable(queue, failed, idx, 1, wrap), now);
+    }
+
+    case 'move': {
+      const idx = s.queue.findIndex((t) => t.key === action.key);
+      const to = idx + action.dir;
+      if (idx < 0 || to < 0 || to >= s.queue.length) return s;
+      const queue = [...s.queue];
+      [queue[idx], queue[to]] = [queue[to], queue[idx]];
+      let index = s.index;
+      if (s.index === idx) index = to;
+      else if (s.index === to) index = idx;
+      return { ...s, queue, index };
+    }
+
+    case 'repeat': {
+      const i = REPEAT_MODES.indexOf(s.repeat);
+      return { ...s, repeat: REPEAT_MODES[(i + 1) % REPEAT_MODES.length] };
+    }
+
+    case 'setTitle': {
+      const queue = s.queue.map((t) => (t.key === action.key ? { ...t, title: action.title } : t));
+      return { ...s, queue };
+    }
+
+    default:
+      return s;
+  }
+}
+
+// 바뀐 필드만 뽑는다 (Firestore update용)
+function diffPatch(before, after) {
+  const patch = {};
+  for (const k of Object.keys(after)) {
+    if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) patch[k] = after[k];
+  }
+  return patch;
+}
+
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {
+  getFirestore, doc, setDoc, getDocFromServer, onSnapshot, runTransaction, serverTimestamp,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+// ───────── 설정값 ─────────
+const SYNC_TOLERANCE = 1.5;   // 이 초 이상 어긋나면 위치를 맞춤
+const SYNC_INTERVAL = 2000;   // 위치 확인 주기(ms)
+const CLOCK_INTERVAL = 10 * 60 * 1000;
+const REPEAT_LABEL = { off: '반복: 끔', all: '반복: 전체', one: '반복: 한 곡' };
+
+const $ = (id) => document.getElementById(id);
+const el = {
+  status: $('status'), lobby: $('lobby'), room: $('room'), roomInfo: $('roomInfo'),
+  roomCode: $('roomCode'), hostBadge: $('hostBadge'), copyLink: $('copyLink'),
+  createRoom: $('createRoom'), start: $('startListening'), nowPlaying: $('nowPlaying'),
+  hostControls: $('hostControls'), prev: $('prevBtn'), pause: $('pauseBtn'), next: $('nextBtn'),
+  repeat: $('repeatBtn'), mute: $('muteBtn'), volume: $('volume'), addForm: $('addForm'),
+  urlInput: $('urlInput'), guestNote: $('guestNote'), queue: $('queue'), queueCount: $('queueCount'),
+  toast: $('toast'),
+};
+
+// ───────── 상태 ─────────
+let db, uid, roomId, roomRef;
+let room = null;          // 서버에서 받은 최신 상태
+let local = null;         // 서버 응답 전에 미리 적용한 다음 곡 상태
+let clockOffset = 0;      // 서버 시각 - 내 시각 (ms)
+let player = null;
+let playerReady = false;
+let started = false;      // '듣기 시작'을 눌렀는지 (브라우저 자동재생 제한 때문에 필요)
+let loadedKey = null;     // 플레이어에 올라가 있는 곡의 key
+let endedFor = -1;        // 같은 곡 종료를 두 번 처리하지 않기 위함
+let errorFor = '';
+let localRetries = 0;
+const durations = {};     // 곡 key → 실제 곡 길이(초). 광고 길이와 헷갈리지 않도록 본 영상 재생 중에만 기록
+
+const serverNow = () => Date.now() + clockOffset;
+const isHost = () => !!room && room.hostId === uid;
+const current = () => (local && (!room || local.playId > room.playId) ? local : room);
+
+function setStatus(text) { el.status.textContent = text; }
+
+let toastTimer;
+function toast(text) {
+  el.toast.textContent = text;
+  el.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.toast.hidden = true; }, 3000);
+}
+
+// ───────── 시작 ─────────
+async function main() {
+  if (!firebaseConfig.projectId) {
+    setStatus('config.js에 Firebase 설정값을 먼저 넣어 주세요. (설정안내.md 참고)');
+    return;
+  }
+  const app = initializeApp(firebaseConfig);
+  db = getFirestore(app);
+  const auth = getAuth(app);
+
+  uid = await new Promise((resolve, reject) => {
+    const stop = onAuthStateChanged(auth, (user) => {
+      if (user) { stop(); resolve(user.uid); }
+    });
+    signInAnonymously(auth).catch(reject);
+  }).catch((e) => {
+    console.error(e);
+    setStatus('로그인에 실패했습니다. Firebase에서 익명 로그인을 켰는지 확인해 주세요.');
+    return null;
+  });
+  if (!uid) return;
+
+  syncClock();
+  setInterval(syncClock, CLOCK_INTERVAL);
+
+  roomId = new URLSearchParams(location.hash.slice(1)).get('room');
+  if (roomId) enterRoom(roomId);
+  else showLobby();
+
+  window.addEventListener('hashchange', () => location.reload());
+}
+
+// 서버 시각과 내 컴퓨터 시각 차이를 잼 (모두가 같은 위치를 재생하기 위함)
+async function syncClock() {
+  try {
+    const ref = doc(db, 'clock', uid);
+    const t0 = Date.now();
+    await setDoc(ref, { t: serverTimestamp() });
+    const t1 = Date.now();
+    const snap = await getDocFromServer(ref);
+    const server = snap.data().t.toMillis();
+    clockOffset = server - (t0 + t1) / 2;
+  } catch (e) {
+    console.warn('시각 동기화 실패', e);
+  }
+}
+
+// ───────── 로비 ─────────
+function showLobby() {
+  setStatus('');
+  el.lobby.hidden = false;
+  el.createRoom.onclick = async () => {
+    el.createRoom.disabled = true;
+    const id = randomId();
+    try {
+      await setDoc(doc(db, 'rooms', id), { ...initialRoom(uid), createdAt: serverTimestamp() });
+      location.hash = 'room=' + id;
+    } catch (e) {
+      console.error(e);
+      toast('방을 만들지 못했습니다.');
+      el.createRoom.disabled = false;
+    }
+  };
+}
+
+// ───────── 방 ─────────
+function enterRoom(id) {
+  roomRef = doc(db, 'rooms', id);
+  el.roomCode.textContent = id;
+  el.roomInfo.hidden = false;
+  setStatus('방에 연결하는 중…');
+
+  onSnapshot(roomRef, (snap) => {
+    if (!snap.exists()) {
+      setStatus('방을 찾을 수 없습니다. 링크를 다시 확인해 주세요.');
+      el.room.hidden = true;
+      return;
+    }
+    room = snap.data();
+    if (local && room.playId >= local.playId) local = null;
+    setStatus('');
+    el.room.hidden = false;
+    applyState();
+  }, (e) => {
+    console.error(e);
+    setStatus('연결이 끊겼습니다. 다시 연결하는 중…');
+  });
+
+  setupControls();
+  createPlayer();
+  setInterval(syncLoop, SYNC_INTERVAL);
+}
+
+function setupControls() {
+  el.copyLink.onclick = async () => {
+    try { await navigator.clipboard.writeText(location.href); toast('링크를 복사했습니다.'); }
+    catch { toast(location.href); }
+  };
+
+  el.start.onclick = () => {
+    started = true;
+    el.start.hidden = true;
+    applyState();
+  };
+
+  el.prev.onclick = () => dispatch({ type: 'prev' });
+  el.next.onclick = () => dispatch({ type: 'next' });
+  el.pause.onclick = () => dispatch({ type: 'togglePause' });
+  el.repeat.onclick = () => dispatch({ type: 'repeat' });
+
+  el.addForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const raw = el.urlInput.value;
+    const videoId = parseYouTubeId(raw);
+    if (!videoId) { toast('유튜브 링크를 인식하지 못했습니다.'); return; }
+    el.urlInput.value = '';
+    const title = await fetchTitle(videoId);
+    dispatch({ type: 'add', item: { key: randomId(8), videoId, title } });
+  };
+
+  // 볼륨 (각자 개별, 이 브라우저에만 저장)
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('jukebox-volume')); } catch { /* 저장소 사용 불가 */ }
+  if (saved) { el.volume.value = saved.volume; muted = !!saved.muted; }
+  el.volume.oninput = () => { muted = false; applyVolume(); };
+  el.mute.onclick = () => { muted = !muted; applyVolume(); };
+  applyVolume();
+}
+
+let muted = false;
+function applyVolume() {
+  el.mute.textContent = muted ? '🔇' : '🔊';
+  try { localStorage.setItem('jukebox-volume', JSON.stringify({ volume: +el.volume.value, muted })); } catch { /* 무시 */ }
+  if (!playerReady) return;
+  player.setVolume(+el.volume.value);
+  if (muted) player.mute(); else player.unMute();
+}
+
+async function fetchTitle(videoId) {
+  try {
+    const ctrl = new AbortController();
+    setTimeout(() => ctrl.abort(), 4000);
+    const url = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + videoId);
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) return '';
+    return (await res.json()).title || '';
+  } catch {
+    return ''; // 제목은 재생될 때 플레이어에서 다시 가져옴
+  }
+}
+
+// 방 상태 변경. guard가 있으면 그 사이 다른 사람이 이미 바꿨을 때 아무것도 하지 않음
+async function dispatch(action, guard) {
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return;
+      const s = snap.data();
+      if (guard && s.playId !== guard.playId) return;
+      const patch = diffPatch(s, reduce(s, action, serverNow()));
+      if (Object.keys(patch).length) tx.update(roomRef, patch);
+    });
+  } catch (e) {
+    console.warn('상태 변경 실패', action, e);
+    if (!guard) toast('조작이 반영되지 않았습니다. 다시 시도해 주세요.');
+  }
+}
+
+// ───────── 유튜브 플레이어 ─────────
+function createPlayer() {
+  const make = () => {
+    player = new YT.Player('player', {
+      width: '100%',
+      height: '100%',
+      playerVars: { controls: 0, disablekb: 1, playsinline: 1, rel: 0, origin: location.origin },
+      events: {
+        onReady: () => { playerReady = true; applyVolume(); applyState(); },
+        onStateChange: onPlayerState,
+        onError: onPlayerError,
+      },
+    });
+  };
+  if (window.YT && window.YT.Player) make();
+  else window.onYouTubeIframeAPIReady = make;
+}
+
+function onPlayerState(e) {
+  const s = current();
+  if (e.data === YT.PlayerState.ENDED) handleEnded();
+  if (e.data === YT.PlayerState.PLAYING) {
+    localRetries = 0;
+    const track = s && s.queue[s.index];
+    const data = player.getVideoData() || {};
+    const dur = player.getDuration() || 0;
+    if (track && data.video_id === track.videoId && dur > 0) durations[track.key] = dur;
+    // 제목을 못 가져온 곡은 방장 화면에서 재생될 때 채워 넣음
+    if (isHost() && track && !track.title) {
+      const title = player.getVideoData()?.title;
+      if (title) dispatch({ type: 'setTitle', key: track.key, title });
+    }
+  }
+}
+
+function handleEnded() {
+  const s = current();
+  if (!s || s.index < 0 || s.paused) return;
+  const dur = trackDuration(s);
+  const exp = expectedPosition(s, serverNow());
+  // 내 화면만 일찍 끝난 경우: 다른 사람 위치에 맞춰 다시 재생
+  if (dur && exp < dur - 5) {
+    player.seekTo(exp, true);
+    player.playVideo();
+    return;
+  }
+  if (endedFor === s.playId) return;
+  endedFor = s.playId;
+  advance(s, { type: 'ended' });
+}
+
+function onPlayerError(e) {
+  const s = current();
+  const track = s && s.queue[s.index];
+  if (!track) return;
+  if (UNPLAYABLE_ERRORS.includes(e.data)) {
+    const tag = track.key + ':' + s.playId;
+    if (errorFor === tag) return;
+    errorFor = tag;
+    toast('재생할 수 없는 영상이라 건너뜁니다.');
+    advance(s, { type: 'error', key: track.key });
+    return;
+  }
+  // 그 밖의 오류는 이 기기만의 문제일 수 있으므로 내 화면에서만 다시 시도
+  if (localRetries < 3) {
+    localRetries++;
+    setTimeout(() => { loadedKey = null; applyState(); }, 2000);
+  } else {
+    toast('이 기기에서 재생 오류가 계속됩니다. 새로고침해 주세요.');
+  }
+}
+
+// 다음 곡으로: 내 화면에는 바로 적용하고, 서버에는 한 사람만 반영되도록 보냄
+function advance(s, action) {
+  local = reduce(s, action, serverNow());
+  applyState();
+  const send = () => {
+    if (room && room.playId === s.playId) dispatch(action, { playId: s.playId });
+  };
+  // 방장은 바로, 나머지는 조금 늦게 보내서 동시에 몰리지 않게 함
+  setTimeout(send, isHost() ? 0 : 400 + Math.random() * 1200);
+  setTimeout(send, 6000); // 아무도 반영하지 못했을 때 한 번 더
+}
+
+// 현재 상태를 화면과 플레이어에 반영
+function applyState() {
+  const s = current();
+  if (!s) return;
+  render(s);
+  if (!playerReady || !started) return;
+
+  const track = s.index >= 0 ? s.queue[s.index] : null;
+  if (!track) {
+    if (loadedKey) { player.stopVideo(); loadedKey = null; }
+    return;
+  }
+  const exp = expectedPosition(s, serverNow());
+  if (loadedKey !== track.key) {
+    loadedKey = track.key;
+    if (s.paused) player.cueVideoById({ videoId: track.videoId, startSeconds: exp });
+    else player.loadVideoById({ videoId: track.videoId, startSeconds: exp });
+    return;
+  }
+  keepInSync(s);
+}
+
+function trackDuration(s) {
+  const track = s && s.queue[s.index];
+  return (track && durations[track.key]) || 0;
+}
+
+function keepInSync(s) {
+  const st = player.getPlayerState();
+  const exp = expectedPosition(s, serverNow());
+  const dur = trackDuration(s);
+  if (s.paused) {
+    if (st === YT.PlayerState.PLAYING || st === YT.PlayerState.BUFFERING) player.pauseVideo();
+    // 대기 상태(CUED)에서 seekTo를 부르면 재생이 시작되므로 건너뜀
+    if (st !== YT.PlayerState.CUED && Math.abs((player.getCurrentTime() || 0) - exp) > SYNC_TOLERANCE) player.seekTo(exp, true);
+    return;
+  }
+  if (st === YT.PlayerState.BUFFERING) return;
+  if (!dur || exp < dur - 1) {
+    if (Math.abs((player.getCurrentTime() || 0) - exp) > SYNC_TOLERANCE) player.seekTo(exp, true);
+  }
+  const finished = st === YT.PlayerState.ENDED && dur && exp >= dur - 1;
+  if (st !== YT.PlayerState.PLAYING && !finished) player.playVideo();
+}
+
+// 주기적으로 위치 확인 (탭이 백그라운드여도 동작)
+function syncLoop() {
+  const s = current();
+  if (!s || !playerReady || !started || s.index < 0) return;
+  if (loadedKey !== (s.queue[s.index] || {}).key) { applyState(); return; }
+  const st = player.getPlayerState();
+  const dur = trackDuration(s);
+  // 곡 길이를 넘겼는데 종료 신호가 없었던 경우 (멈춰 있던 탭 등)
+  if (!s.paused && dur && expectedPosition(s, serverNow()) > dur + 3 && st !== YT.PlayerState.ENDED) {
+    handleEnded();
+    return;
+  }
+  keepInSync(s);
+}
+
+// ───────── 화면 ─────────
+function render(s) {
+  const host = isHost();
+  el.hostBadge.hidden = !host;
+  el.hostControls.hidden = !host;
+  el.addForm.hidden = !host;
+  el.guestNote.hidden = host;
+  el.repeat.textContent = REPEAT_LABEL[s.repeat] || REPEAT_LABEL.all;
+  el.pause.textContent = s.index >= 0 && !s.paused ? '⏸' : '▶';
+
+  const track = s.index >= 0 ? s.queue[s.index] : null;
+  el.nowPlaying.textContent = track ? '♪ ' + (track.title || track.videoId) : '재생 중인 곡 없음';
+  el.queueCount.textContent = s.queue.length ? `(${s.queue.length}곡)` : '';
+
+  el.queue.replaceChildren();
+  if (!s.queue.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = host ? '위 입력칸에 유튜브 링크를 붙여 넣어 곡을 추가하세요.' : '대기열이 비어 있습니다.';
+    el.queue.append(li);
+    return;
+  }
+  s.queue.forEach((t, i) => {
+    const li = document.createElement('li');
+    const failed = s.failed.includes(t.key);
+    if (i === s.index) li.classList.add('current');
+    if (failed) li.classList.add('failed');
+
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = i === s.index ? '▶' : String(i + 1);
+    const title = document.createElement('span');
+    title.className = 'title';
+    title.textContent = t.title || t.videoId;
+    li.append(num, title);
+
+    if (failed) {
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = '재생 불가';
+      li.append(tag);
+    }
+    if (host) {
+      const actions = document.createElement('span');
+      actions.className = 'actions';
+      actions.append(
+        smallBtn('▶', '이 곡 재생', () => dispatch({ type: 'play', index: i })),
+        smallBtn('↑', '위로', () => dispatch({ type: 'move', key: t.key, dir: -1 })),
+        smallBtn('↓', '아래로', () => dispatch({ type: 'move', key: t.key, dir: 1 })),
+        smallBtn('✕', '삭제', () => dispatch({ type: 'remove', key: t.key })),
+      );
+      li.append(actions);
+    }
+    el.queue.append(li);
+  });
+}
+
+function smallBtn(text, title, onClick) {
+  const b = document.createElement('button');
+  b.className = 'btn small';
+  b.textContent = text;
+  b.title = title;
+  b.onclick = onClick;
+  return b;
+}
+
+main();
+</script>
+</body>
+</html>
