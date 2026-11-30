@@ -104,6 +104,9 @@ h1 { font-size: 22px; margin: 0; }
 .queue li.failed .title { color: var(--danger); text-decoration: line-through; }
 .queue .num { width: 24px; color: var(--muted); text-align: right; flex: none; }
 .queue .title { flex: 1; word-break: break-all; }
+.queue .memo { flex: none; width: 92px; font-size: 12px; padding: 3px 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font-family: inherit; }
+.queue .memo::placeholder { color: var(--muted); }
+.queue .memo-tag { flex: none; max-width: 110px; font-size: 12px; padding: 2px 6px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue .tag { font-size: 12px; color: var(--danger); flex: none; }
 .queue .actions { display: flex; gap: 4px; flex: none; }
 .queue .empty { color: var(--muted); justify-content: center; }
@@ -313,6 +316,10 @@ function sanitizeTheme(t) {
   };
 }
 
+function sanitizeMemo(memo) {
+  return String(memo || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+
 function sanitizeRoomName(name) {
   return String(name || '').replace(/\s+/g, ' ').trim().slice(0, 30);
 }
@@ -475,6 +482,12 @@ function reduce(state, action, now) {
       const name = sanitizeRoomName(action.name);
       if (!name) return s;
       return { ...s, name, saved: true };
+    }
+
+    case 'setMemo': {
+      const memo = sanitizeMemo(action.memo);
+      const queue = s.queue.map((t) => (t.key === action.key ? { ...t, memo } : t));
+      return { ...s, queue };
     }
 
     case 'setTitle': {
@@ -1110,6 +1123,12 @@ function render(s) {
   el.nowPlaying.textContent = track ? '♪ ' + (track.title || track.videoId) : '재생 중인 곡 없음';
   el.queueCount.textContent = s.queue.length ? `(${s.queue.length}곡)` : '';
 
+  // 메모를 입력하는 중에는 목록을 다시 그리지 않음 (입력이 끊기지 않게)
+  if (document.activeElement && document.activeElement.classList.contains('memo') && el.queue.contains(document.activeElement)) {
+    queueDirty = true;
+    return;
+  }
+  queueDirty = false;
   el.queue.replaceChildren();
   if (!s.queue.length) {
     const li = document.createElement('li');
@@ -1127,10 +1146,33 @@ function render(s) {
     const num = document.createElement('span');
     num.className = 'num';
     num.textContent = i === s.index ? '▶' : String(i + 1);
+    li.append(num);
+    // 곡 앞 메모: 방장은 직접 입력, 참가자는 보기만
+    if (host) {
+      const memo = document.createElement('input');
+      memo.className = 'memo';
+      memo.type = 'text';
+      memo.maxLength = 40;
+      memo.placeholder = '메모';
+      memo.value = t.memo || '';
+      memo.title = '참고용 메모 (방 전원에게 보임)';
+      const commit = () => {
+        if ((t.memo || '') !== memo.value.trim()) dispatch({ type: 'setMemo', key: t.key, memo: memo.value });
+      };
+      memo.addEventListener('keydown', (e) => { if (e.key === 'Enter') memo.blur(); });
+      memo.addEventListener('blur', () => { commit(); if (queueDirty) setTimeout(() => render(current()), 0); });
+      li.append(memo);
+    } else if (t.memo) {
+      const tag = document.createElement('span');
+      tag.className = 'memo-tag';
+      tag.textContent = t.memo;
+      tag.title = t.memo;
+      li.append(tag);
+    }
     const title = document.createElement('span');
     title.className = 'title';
     title.textContent = t.title || t.videoId;
-    li.append(num, title);
+    li.append(title);
 
     if (failed) {
       const tag = document.createElement('span');
@@ -1152,6 +1194,8 @@ function render(s) {
     el.queue.append(li);
   });
 }
+
+let queueDirty = false;
 
 function smallBtn(text, title, onClick) {
   const b = document.createElement('button');
