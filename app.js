@@ -54,6 +54,9 @@ let userData = {};        // users/{uid} 문서 (저장·참가한 방 목록)
 let queueDirty = false;
 let memos = {};           // 곡 key → 메모 (방장·공동 방장만 읽고 쓸 수 있는 별도 문서)
 let memoRef = null;
+// 대기열 보기 방식 (목록·앨범·메모만) — 이 브라우저에만 기억
+let queueView = 'list';
+try { queueView = localStorage.getItem('gomgu.queueView') || 'list'; } catch {}
 let seeking = false;
 const durations = {};     // 곡 key → 실제 곡 길이(초). 광고 길이와 헷갈리지 않도록 본 영상 재생 중에만 기록
 
@@ -458,6 +461,14 @@ function setupControls() {
     seeking = false;
     if (dur) dispatch({ type: 'seek', pos: (+el.seekBar.value / 1000) * dur });
   });
+
+  for (const b of document.querySelectorAll('#viewToggle [data-view]')) {
+    b.onclick = () => {
+      queueView = b.dataset.view;
+      try { localStorage.setItem('gomgu.queueView', queueView); } catch {}
+      render(current());
+    };
+  }
 
   el.addForm.onsubmit = async (e) => {
     e.preventDefault();
@@ -983,6 +994,8 @@ function render(s) {
     return;
   }
   queueDirty = false;
+  el.queue.dataset.view = queueView;
+  for (const b of document.querySelectorAll('#viewToggle [data-view]')) b.classList.toggle('active', b.dataset.view === queueView);
   el.queue.replaceChildren();
   if (!s.queue.length) {
     const li = document.createElement('li');
@@ -1002,6 +1015,14 @@ function render(s) {
     num.textContent = i === s.index ? '▶' : String(i + 1);
     li.append(num);
 
+    // 앨범 보기용 썸네일
+    const thumb = document.createElement('img');
+    thumb.className = 'thumb';
+    thumb.loading = 'lazy';
+    thumb.alt = '';
+    thumb.src = 'https://i.ytimg.com/vi/' + t.videoId + '/mqdefault.jpg';
+    li.append(thumb);
+
     const title = document.createElement('span');
     title.className = 'title';
     title.textContent = t.title || t.videoId;
@@ -1020,6 +1041,7 @@ function render(s) {
         const v = sanitizeMemo(memo.value);
         if ((memos[t.key] || '') === v) return;
         memos[t.key] = v;
+        li.classList.toggle('no-memo', !v);
         setDoc(memoRef, { items: { [t.key]: v } }, { merge: true }).catch((e) => {
           console.warn('메모 저장 실패', e);
           toast('메모를 저장하지 못했습니다.');
@@ -1030,7 +1052,12 @@ function render(s) {
       requestAnimationFrame(fit);
       memo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); memo.blur(); } });
       memo.addEventListener('blur', () => { commit(); if (queueDirty) setTimeout(() => render(current()), 0); });
-      li.append(memo, title);
+      if (!memo.value) li.classList.add('no-memo');
+      // 메모를 위(크게), 곡 제목을 아래(작게)
+      const text = document.createElement('div');
+      text.className = 'text';
+      text.append(memo, title);
+      li.append(text);
 
       // 끌어다 놓기로 순서 바꾸기
       li.draggable = true;
