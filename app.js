@@ -87,12 +87,15 @@ async function main() {
   auth = getAuth(app);
   try { rdb = getDatabase(app); } catch (e) { console.warn('접속자 표시 사용 불가', e); }
 
+  // 저장된 로그인(구글 등)을 먼저 확인하고, 없을 때만 익명 로그인
+  // (바로 익명 로그인하면 저장된 구글 로그인을 새 익명 사용자가 덮어씀)
   const user = await new Promise((resolve) => {
     const stop = onAuthStateChanged(auth, (u) => {
-      if (u) { stop(); resolve(u); }
+      stop();
+      if (u) { resolve(u); return; }
+      signInAnonymously(auth).then((c) => resolve(c.user)).catch((e) => { console.error(e); resolve(null); });
     });
-    signInAnonymously(auth).catch((e) => { console.error(e); resolve(null); });
-  }).then((u) => u || auth.currentUser);
+  });
   if (!user) {
     setStatus('로그인에 실패했습니다. 잠시 뒤 새로고침해 주세요.');
     return;
