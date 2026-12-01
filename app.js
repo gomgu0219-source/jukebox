@@ -33,7 +33,7 @@ for (const id of [
   'urlInput', 'addBtn', 'listLoader', 'guestNote', 'queue', 'queueCount', 'toast', 'roomName', 'saveToggle',
   'themeToggle', 'savedRooms', 'saveForm', 'saveName', 'saveCancel', 'themePanel', 'themeMode', 'themeAccent',
   'themeBg', 'themeImage', 'themeFile', 'themeReset', 'themeClose', 'clearQueue', 'queueTools', 'shuffleBtn',
-  'dedupeBtn', 'dragHint', 'timeCur', 'timeDur', 'seekBar', 'accountName', 'loginBtn', 'logoutBtn',
+  'dragHint', 'timeCur', 'timeDur', 'seekBar', 'accountName', 'loginBtn', 'logoutBtn',
   'cohostToggle', 'cohostPanel', 'inviteBtn', 'cohostClose', 'cohostList', 'restartBtn', 'presence',
   'nickBtn', 'queueSection',
 ]) el[id] = $(id);
@@ -588,7 +588,6 @@ function setupControls() {
     const curKey = s.index >= 0 && s.queue[s.index] ? s.queue[s.index].key : null;
     dispatch({ type: 'shuffle', order: shuffledOrder(s.queue, curKey, Math.random) });
   };
-  el.dedupeBtn.onclick = () => dispatch({ type: 'dedupe' });
 }
 
 let muted = false;
