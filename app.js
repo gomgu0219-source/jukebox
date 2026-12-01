@@ -1008,9 +1008,10 @@ function render(s) {
 
     if (host) {
       // 곡 앞 메모 (방장·공동 방장만 보임)
-      const memo = document.createElement('input');
+      // 긴 메모도 다 보이게 줄바꿈되며 높이가 늘어나는 칸
+      const memo = document.createElement('textarea');
       memo.className = 'memo';
-      memo.type = 'text';
+      memo.rows = 1;
       memo.maxLength = 40;
       memo.placeholder = '메모';
       memo.value = memos[t.key] || '';
@@ -1024,7 +1025,10 @@ function render(s) {
           toast('메모를 저장하지 못했습니다.');
         });
       };
-      memo.addEventListener('keydown', (e) => { if (e.key === 'Enter') memo.blur(); });
+      const fit = () => { memo.style.height = 'auto'; memo.style.height = memo.scrollHeight + 'px'; };
+      memo.addEventListener('input', fit);
+      requestAnimationFrame(fit);
+      memo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); memo.blur(); } });
       memo.addEventListener('blur', () => { commit(); if (queueDirty) setTimeout(() => render(current()), 0); });
       li.append(memo, title);
 
