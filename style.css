@@ -228,3 +228,6 @@ body:not(.has-image) {
 @media (max-width: 600px) {
   #app, body.has-image #app { margin: 10px 8px; border-radius: 18px; }
 }
+
+/* 메모: 잘리지 않고 줄바꿈되며 아래로 늘어남 */
+.queue .memo { width: 130px; resize: none; overflow: hidden; field-sizing: content; min-height: 26px; line-height: 1.35; white-space: pre-wrap; word-break: break-all; align-self: center; }
