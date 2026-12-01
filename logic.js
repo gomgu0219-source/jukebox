@@ -338,6 +338,23 @@ export function reduce(state, action, now) {
     case 'clear':
       return startAt({ ...s, queue: [], failed: [] }, -1, now);
 
+    // 삭제 취소: 삭제 전 대기열로 되돌림. 지금 재생 중인 곡은 끊지 않고,
+    // 멈춰 있으면(전체 삭제 뒤) 삭제 전에 듣던 곡을 처음부터 재생
+    case 'restoreQueue': {
+      const queue = (action.queue || []).slice(0, MAX_QUEUE);
+      if (!queue.length) return s;
+      const keys = new Set(queue.map((t) => t.key));
+      const next = { ...s, queue, failed: s.failed.filter((k) => keys.has(k)) };
+      const cur = s.index >= 0 ? s.queue[s.index] : null;
+      if (cur) {
+        const i = queue.findIndex((t) => t.key === cur.key);
+        if (i >= 0) return { ...next, index: i };
+        return startAt(next, Math.min(s.index, queue.length - 1), now);
+      }
+      const want = action.index;
+      return Number.isInteger(want) && want >= 0 && want < queue.length ? startAt(next, want, now) : { ...next, index: -1 };
+    }
+
     case 'setTheme':
       return { ...s, theme: sanitizeTheme(action.theme) };
 
