@@ -33,7 +33,7 @@ for (const id of [
   'urlInput', 'addBtn', 'listLoader', 'guestNote', 'queue', 'queueCount', 'toast', 'roomName', 'saveToggle',
   'themeToggle', 'savedRooms', 'saveForm', 'saveName', 'saveCancel', 'themePanel', 'themeMode', 'themeAccent',
   'themeBg', 'themeImage', 'themeFile', 'themeReset', 'themeClose', 'clearQueue', 'queueTools', 'shuffleBtn',
-  'dragHint', 'timeCur', 'timeDur', 'seekBar', 'accountName', 'loginBtn', 'logoutBtn',
+  'dragHint', 'undoBtn', 'timeCur', 'timeDur', 'seekBar', 'accountName', 'loginBtn', 'logoutBtn',
   'cohostToggle', 'cohostPanel', 'inviteBtn', 'cohostClose', 'cohostList', 'restartBtn', 'presence',
   'nickBtn', 'queueSection',
 ]) el[id] = $(id);
@@ -56,6 +56,8 @@ let memos = {};           // 곡 key → 메모 (방장·공동 방장만 읽고
 let memoRef = null;
 // 대기열 보기 방식 (목록·앨범·메모만) — 이 브라우저에만 기억
 let queueView = 'list';
+// 삭제 취소용: 지우기 전 대기열 (이 브라우저에서만, 최근 20번)
+const undoStack = [];
 try { queueView = localStorage.getItem('gomgu.queueView') || 'list'; } catch {}
 let seeking = false;
 const durations = {};     // 곡 key → 실제 곡 길이(초). 광고 길이와 헷갈리지 않도록 본 영상 재생 중에만 기록
@@ -578,8 +580,20 @@ function setupControls() {
   el.muteBtn.onclick = () => { muted = !muted; applyVolume(); };
   applyVolume();
 
+  el.undoBtn.onclick = () => {
+    const snap = undoStack.pop();
+    if (!snap) return;
+    // 지운 뒤에 새로 넣은 곡은 그대로 뒤에 남김
+    const s = current();
+    const keys = new Set(snap.queue.map((t) => t.key));
+    const added = s ? s.queue.filter((t) => !keys.has(t.key)) : [];
+    dispatch({ type: 'restoreQueue', queue: [...snap.queue, ...added], index: snap.index });
+    toast('지운 곡을 되돌렸습니다.');
+    render(current());
+  };
   el.clearQueue.onclick = () => {
     if (!confirm('대기열의 곡을 모두 지울까요?')) return;
+    rememberForUndo();
     dispatch({ type: 'clear' });
   };
   el.shuffleBtn.onclick = () => {
@@ -994,6 +1008,7 @@ function render(s) {
   }
   queueDirty = false;
   el.queue.dataset.view = queueView;
+  el.undoBtn.hidden = !host || !undoStack.length;
   for (const b of document.querySelectorAll('#viewToggle [data-view]')) b.classList.toggle('active', b.dataset.view === queueView);
   el.queue.replaceChildren();
   if (!s.queue.length) {
@@ -1099,12 +1114,19 @@ function render(s) {
         }),
         smallBtn('↑', '위로', () => dispatch({ type: 'move', key: t.key, dir: -1 })),
         smallBtn('↓', '아래로', () => dispatch({ type: 'move', key: t.key, dir: 1 })),
-        smallBtn('✕', '삭제', () => dispatch({ type: 'remove', key: t.key })),
+        smallBtn('✕', '삭제', () => { rememberForUndo(); dispatch({ type: 'remove', key: t.key }); }),
       );
       li.append(actions);
     }
     el.queue.append(li);
   });
+}
+
+function rememberForUndo() {
+  const s = current();
+  if (!s || !s.queue.length) return;
+  undoStack.push({ queue: s.queue.map((t) => ({ ...t })), index: s.index });
+  if (undoStack.length > 20) undoStack.shift();
 }
 
 function renderCoHosts(s) {
