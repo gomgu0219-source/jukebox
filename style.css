@@ -265,3 +265,17 @@ body:not(.has-image) {
   .queue .text { flex: 1 1 calc(100% - 40px); }
   .queue[data-view="album"] { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ───────── 배경 이미지 흐림 + 칸 색을 배경색에 맞춤 + 글자 대비 ───────── */
+body.has-image::before {
+  content: ''; position: fixed; inset: -40px; z-index: -1;
+  background: var(--bg-image) center / cover no-repeat;
+  filter: blur(10px) saturate(1.1);
+}
+/* 칸·버튼 색: 방장이 정한 배경색보다 조금 밝게 (밝은 모드는 흰색 쪽으로) */
+:root { --panel: color-mix(in srgb, var(--bg) 40%, #fff); --line: color-mix(in srgb, var(--bg) 82%, #000); }
+:root[data-mode="dark"] { --panel: color-mix(in srgb, var(--bg) 80%, #fff); --line: color-mix(in srgb, var(--bg) 58%, #fff); }
+/* 입력칸 안내 글자 잘 보이게 */
+.add-form input::placeholder, .panel input::placeholder, .queue .memo::placeholder { color: var(--muted); opacity: .9; }
+/* 로고: 어두운 포인트 색이어도 읽히게 글자색 쪽으로 섞음 */
+.logo { background: linear-gradient(120deg, var(--text), color-mix(in srgb, var(--accent) 60%, var(--text))); -webkit-background-clip: text; background-clip: text; }
