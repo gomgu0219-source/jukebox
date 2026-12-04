@@ -33,7 +33,7 @@ for (const id of [
   'urlInput', 'addBtn', 'listLoader', 'guestNote', 'queue', 'queueCount', 'toast', 'roomName', 'saveToggle',
   'themeToggle', 'savedRooms', 'saveForm', 'saveName', 'saveCancel', 'themePanel', 'themeMode', 'themeAccent',
   'themeBg', 'themeImage', 'themeFile', 'themeReset', 'themeClose', 'clearQueue', 'queueTools', 'shuffleBtn',
-  'dragHint', 'undoBtn', 'timeCur', 'timeDur', 'seekBar', 'accountName', 'loginBtn', 'logoutBtn',
+  'dragHint', 'undoBtn', 'dupRoom', 'timeCur', 'timeDur', 'seekBar', 'accountName', 'loginBtn', 'logoutBtn',
   'cohostToggle', 'cohostPanel', 'inviteBtn', 'cohostClose', 'cohostList', 'restartBtn', 'presence',
   'nickBtn', 'queueSection',
 ]) el[id] = $(id);
@@ -580,6 +580,48 @@ function setupControls() {
   el.muteBtn.onclick = () => { muted = !muted; applyVolume(); };
   applyVolume();
 
+  // 방 복제: 곡·메모·꾸미기·반복 설정만 새 방으로. 공동 방장·초대 링크·참가자는 복사하지 않음
+  el.dupRoom.onclick = async () => {
+    const s = current();
+    if (!s || !isHost()) return;
+    if (!confirm('이 방을 복제할까요?\n곡·메모·꾸미기만 새 방으로 복사되고, 공동 방장과 초대 링크는 복사되지 않습니다.')) return;
+    el.dupRoom.disabled = true;
+    const id = randomId();
+    try {
+      const batch = writeBatch(db);
+      batch.set(userRef, { lastRoomAt: serverTimestamp() }, { merge: true });
+      batch.set(doc(db, 'rooms', id), {
+        ...initialRoom(uid),
+        createdAt: serverTimestamp(),
+        expiresAt: Timestamp.fromMillis(Date.now() + ONE_TIME_ROOM_MS),
+      });
+      await batch.commit();
+      const newRef = doc(db, 'rooms', id);
+      const theme = sanitizeTheme(s.theme);
+      // 올린 배경 이미지는 새 방 쪽에도 복사
+      if (theme.bgImage.startsWith('upload:')) {
+        const data = await backgroundUrl(theme.bgImage);
+        if (data) await setDoc(doc(db, 'backgrounds', id), { data });
+        else theme.bgImage = '';
+      }
+      const name = s.saved && s.name ? sanitizeRoomName(s.name + ' 복사본') : '';
+      await updateDoc(newRef, {
+        queue: s.queue.map((t) => ({ ...t })),
+        theme,
+        repeat: s.repeat,
+        ...(name ? { name, saved: true, expiresAt: deleteField() } : {}),
+      });
+      const items = {};
+      for (const t of s.queue) if (memos[t.key]) items[t.key] = memos[t.key];
+      if (Object.keys(items).length) await setDoc(doc(db, 'memos', id), { items });
+      toast('방을 복제했습니다. 새 방으로 이동합니다.');
+      setTimeout(() => { location.hash = 'room=' + id; }, 800);
+    } catch (e) {
+      console.error(e);
+      toast(e.code === 'permission-denied' ? '방은 30초에 한 번만 만들 수 있습니다. 잠시 뒤 다시 눌러 주세요.' : '방을 복제하지 못했습니다.');
+      el.dupRoom.disabled = false;
+    }
+  };
   el.undoBtn.onclick = () => {
     const snap = undoStack.pop();
     if (!snap) return;
@@ -722,7 +764,8 @@ async function applyTheme(t) {
   if (url.startsWith('upload:')) url = await backgroundUrl(url);
   if (key !== appliedTheme) return; // 그 사이 다른 테마로 바뀜
   // sanitizeTheme에서 따옴표·괄호·공백이 없는 https 주소만 통과시킴. 올린 이미지는 data:image/jpeg;base64
-  document.body.style.backgroundImage = url ? `url("${url}")` : '';
+  // 배경 이미지는 흐림 효과를 위해 body::before 에 그림 (CSS 변수로 전달)
+  root.style.setProperty('--bg-image', url ? `url("${url}")` : 'none');
   document.body.classList.toggle('has-image', !!url);
 }
 
@@ -982,6 +1025,7 @@ function render(s) {
   el.guestNote.hidden = host;
   el.themeToggle.hidden = !host;
   el.cohostToggle.hidden = !owner;
+  el.dupRoom.hidden = !host;
   if (!owner) el.cohostPanel.hidden = true;
   if (!host) el.themePanel.hidden = true;
   el.queueTools.hidden = !host || !s.queue.length;
