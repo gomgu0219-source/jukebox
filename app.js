@@ -45,7 +45,10 @@ let local = null;         // 서버 응답 전에 미리 적용한 다음 곡 �
 let clockOffset = 0;      // 서버 시각 - 내 시각 (ms)
 let player = null;
 let playerReady = false;
-let started = false;      // '듣기 시작'을 눌렀는지 (브라우저 자동재생 제한 때문에 필요)
+let started = true;       // 들어오면 바로 재생 시도
+let autoMuted = false;    // 브라우저가 소리 있는 자동재생을 막아 음소거로 재생 중인지
+let soundUnlocked = false; // 화면을 한 번이라도 눌렀는지 (누른 뒤에는 소리 재생 가능)
+let autoplayCheck = null;
 let loadedKey = null;     // 플레이어에 올라가 있는 곡의 key
 let endedFor = -1;        // 같은 곡 종료를 두 번 처리하지 않기 위함
 let errorFor = '';
@@ -444,11 +447,18 @@ function setupControls() {
     catch { toast(link); }
   };
 
-  el.startListening.onclick = () => {
-    started = true;
+  // 화면 아무 곳이나 처음 누르면 소리 켜기 (자동재생이 막혔을 때)
+  const unlock = () => {
+    soundUnlocked = true;
+    if (!autoMuted) return;
+    autoMuted = false;
     el.startListening.hidden = true;
+    applyVolume();
     applyState();
   };
+  document.addEventListener('pointerdown', unlock, true);
+  document.addEventListener('keydown', unlock, true);
+  el.startListening.onclick = unlock;
 
   el.prevBtn.onclick = () => dispatch({ type: 'prev' });
   el.nextBtn.onclick = () => dispatch({ type: 'next' });
@@ -653,7 +663,22 @@ function applyVolume() {
   if (!playerReady) return;
   lastSentVolume = -1;
   setPlayerVolume();
-  if (muted) player.mute(); else player.unMute();
+  if (muted || autoMuted) player.mute(); else player.unMute();
+}
+
+// 소리 있는 자동재생이 막혔는지 확인: 잠시 뒤에도 재생이 안 되면 음소거로 재생하고 '소리 켜기' 안내
+function checkAutoplay() {
+  if (soundUnlocked || autoMuted || autoplayCheck) return;
+  autoplayCheck = setTimeout(() => {
+    autoplayCheck = null;
+    const s = current();
+    if (soundUnlocked || !playerReady || !s || s.index < 0 || s.paused) return;
+    if (player.getPlayerState() === YT.PlayerState.PLAYING) return;
+    autoMuted = true;
+    el.startListening.hidden = false;
+    applyVolume();
+    player.playVideo();
+  }, 2500);
 }
 
 async function fetchTitle(videoId) {
@@ -953,7 +978,7 @@ function applyState() {
   if (loadedKey !== track.key) {
     loadedKey = track.key;
     if (s.paused) player.cueVideoById({ videoId: track.videoId, startSeconds: exp });
-    else player.loadVideoById({ videoId: track.videoId, startSeconds: exp });
+    else { player.loadVideoById({ videoId: track.videoId, startSeconds: exp }); checkAutoplay(); }
     return;
   }
   keepInSync(s);
@@ -979,7 +1004,7 @@ function keepInSync(s) {
     if (Math.abs((player.getCurrentTime() || 0) - exp) > SYNC_TOLERANCE) player.seekTo(exp, true);
   }
   const finished = st === YT.PlayerState.ENDED && dur && exp >= dur - 1;
-  if (st !== YT.PlayerState.PLAYING && !finished) player.playVideo();
+  if (st !== YT.PlayerState.PLAYING && !finished) { player.playVideo(); checkAutoplay(); }
 }
 
 // 주기적으로 위치 확인 (탭이 백그라운드여도 동작)
