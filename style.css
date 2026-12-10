@@ -279,3 +279,9 @@ body.has-image::before {
 .add-form input::placeholder, .panel input::placeholder, .queue .memo::placeholder { color: var(--muted); opacity: .9; }
 /* 로고: 어두운 포인트 색이어도 읽히게 글자색 쪽으로 섞음 */
 .logo { background: linear-gradient(120deg, var(--text), color-mix(in srgb, var(--accent) 60%, var(--text))); -webkit-background-clip: text; background-clip: text; }
+
+/* 입장 암호 입력 */
+.lock-form { max-width: 420px; margin: 24px auto; }
+.lock-form p { margin: 0 0 10px; }
+.lock-row { display: flex; gap: 8px; }
+.lock-row input { flex: 1; min-width: 0; }
