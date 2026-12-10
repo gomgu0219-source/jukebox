@@ -35,8 +35,13 @@ for (const id of [
   'themeBg', 'themeImage', 'themeFile', 'themeReset', 'themeClose', 'clearQueue', 'queueTools', 'shuffleBtn',
   'dragHint', 'undoBtn', 'dupRoom', 'timeCur', 'timeDur', 'seekBar', 'accountName', 'loginBtn', 'logoutBtn',
   'cohostToggle', 'cohostPanel', 'inviteBtn', 'cohostClose', 'cohostList', 'restartBtn', 'presence',
-  'nickBtn', 'queueSection',
+  'nickBtn', 'queueSection', 'lockBtn', 'lockForm', 'lockInput', 'lockSubmit',
 ]) el[id] = $(id);
+
+// 입장 암호: 한글·영어·숫자 등 30자까지, 앞뒤 공백 제거
+const normCode = (v) => String(v || '').normalize('NFC').trim().slice(0, 30);
+// 새로고침 뒤에 보여 줄 안내
+function flashLater(text) { try { sessionStorage.setItem('gomgu.flash', text); } catch {} }
 
 // ───────── 상태 ─────────
 let auth, db, rdb, uid, roomId, roomRef, userRef;
@@ -119,8 +124,12 @@ async function main() {
 
   const params = new URLSearchParams(location.hash.slice(1));
   roomId = params.get('room');
-  if (roomId) enterRoom(roomId, params.get('cohost'));
+  if (roomId) openRoom(roomId, params.get('cohost'));
   else showLobby();
+  try {
+    const f = sessionStorage.getItem('gomgu.flash');
+    if (f) { sessionStorage.removeItem('gomgu.flash'); toast(f); }
+  } catch {}
 
   window.addEventListener('hashchange', () => location.reload());
 }
@@ -291,7 +300,7 @@ async function loadSavedRooms() {
 }
 
 async function deleteRoomData(id) {
-  for (const col of ['memos', 'backgrounds', 'invites']) await deleteDoc(doc(db, col, id)).catch(() => {});
+  for (const col of ['memos', 'backgrounds', 'invites', 'roomLocks']) await deleteDoc(doc(db, col, id)).catch(() => {});
   await deleteDoc(doc(db, 'rooms', id));
 }
 
@@ -311,6 +320,54 @@ async function cleanupOneTimeRooms() {
 }
 
 // ───────── 방 ─────────
+// 입장 암호가 걸린 방이면 먼저 암호를 확인
+async function openRoom(id, cohostCode) {
+  setStatus('방에 연결하는 중…');
+  const ref = doc(db, 'rooms', id);
+  const canRead = async () => {
+    try { await getDocFromServer(ref); return true; }
+    catch (e) { if (e.code === 'permission-denied') return false; throw e; }
+  };
+  try {
+    if (!(await canRead())) {
+      // 공동 방장 초대 링크로 왔으면 암호 없이 공동 방장 등록부터 시도
+      if (cohostCode) {
+        roomRef = ref;
+        await claimCoHost(cohostCode);
+        cohostCode = null;
+      }
+      if (!(await canRead())) { showLockForm(id); return; }
+    }
+  } catch (e) {
+    console.error(e);
+    setStatus('방에 연결하지 못했습니다. 잠시 뒤 새로고침해 주세요.');
+    return;
+  }
+  enterRoom(id, cohostCode);
+}
+
+function showLockForm(id) {
+  setStatus('');
+  el.lockForm.hidden = false;
+  el.lockInput.focus();
+  el.lockForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const code = normCode(el.lockInput.value);
+    if (!code) { toast('암호를 입력해 주세요.'); return; }
+    el.lockSubmit.disabled = true;
+    try {
+      // 암호가 맞을 때만 저장됨 (보안 규칙에서 확인)
+      await setDoc(doc(db, 'members', id + '_' + uid), { code });
+      location.reload();
+    } catch (err) {
+      console.warn(err);
+      toast(err.code === 'permission-denied' ? '암호가 맞지 않습니다.' : '확인하지 못했습니다. 다시 시도해 주세요.');
+      el.lockSubmit.disabled = false;
+      el.lockInput.select();
+    }
+  };
+}
+
 function enterRoom(id, cohostCode) {
   roomRef = doc(db, 'rooms', id);
   memoRef = doc(db, 'memos', id);
@@ -319,6 +376,8 @@ function enterRoom(id, cohostCode) {
   setStatus('방에 연결하는 중…');
 
   let claimTried = false;
+  let enteredLockVer = null;
+  let presenceStarted = false;
   onSnapshot(roomRef, (snap) => {
     if (!snap.exists()) {
       setStatus('방을 찾을 수 없습니다. 링크를 다시 확인해 주세요. (저장하지 않은 방은 12시간 뒤 사라집니다)');
@@ -326,13 +385,24 @@ function enterRoom(id, cohostCode) {
       return;
     }
     room = snap.data();
+    // 입장 암호가 바뀌거나 생기거나 없어지면 새로고침 (암호 확인·접속자 목록을 다시 맞춤)
+    const lv = room.lockVer || '';
+    if (enteredLockVer === null) enteredLockVer = lv;
+    else if (lv !== enteredLockVer) { location.reload(); return; }
     if (local && room.playId >= local.playId) local = null;
     setStatus('');
     el.room.hidden = false;
     applyState();
+    if (!presenceStarted) { presenceStarted = true; startPresence(); }
     if (cohostCode && !claimTried) { claimTried = true; claimCoHost(cohostCode); }
   }, (e) => {
     console.error(e);
+    if (e.code === 'permission-denied') {
+      // 암호가 바뀌어 더 이상 볼 수 없음 → 다시 암호 입력 화면으로
+      setStatus('입장 암호가 바뀌었습니다. 다시 확인하는 중…');
+      setTimeout(() => location.reload(), 800);
+      return;
+    }
     setStatus('연결이 끊겼습니다. 다시 연결하는 중…');
   });
 
@@ -363,7 +433,6 @@ function enterRoom(id, cohostCode) {
   setInterval(syncLoop, SYNC_INTERVAL);
   setInterval(updateProgress, 500);
   setInterval(updateFade, 150);
-  startPresence();
 }
 
 // ───────── 접속자 (닉네임) ─────────
@@ -372,7 +441,20 @@ function myNick() {
   return sanitizeRoomName(userData.nickname || (user && user.displayName) || '').slice(0, 20) || '손님 ' + uid.slice(0, 4);
 }
 let presenceRef = null;
-function startPresence() {
+// 접속자 목록 위치: 암호가 걸린 방은 암호를 아는 사람만 찾을 수 있는 주소를 씀
+async function presenceKey() {
+  if (!room || room.locked !== true) return roomId;
+  let code = '';
+  try {
+    const snap = isHost() ? await getDoc(doc(db, 'roomLocks', roomId)) : await getDoc(doc(db, 'members', roomId + '_' + uid));
+    code = (snap.exists() && snap.data().code) || '';
+  } catch (e) { console.warn('암호 확인 실패', e); }
+  if (!code) return null;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(roomId + '\n' + code));
+  const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return roomId + '_' + hex.slice(0, 24);
+}
+async function startPresence() {
   el.nickBtn.textContent = '닉네임: ' + myNick();
   el.nickBtn.onclick = async () => {
     const v = prompt('곰구박스에서 쓸 닉네임 (20자까지)', myNick());
@@ -385,13 +467,15 @@ function startPresence() {
     if (presenceRef) dbSet(presenceRef, { name: nick, at: dbNow() }).catch(() => {});
   };
   if (!rdb) { el.presence.textContent = ''; return; }
-  presenceRef = dbRef(rdb, `presence/${roomId}/${uid}`);
+  const key = await presenceKey();
+  if (!key) { el.presence.textContent = ''; return; }
+  presenceRef = dbRef(rdb, `presence/${key}/${uid}`);
   // 연결될 때마다 내 이름을 올리고, 창을 닫거나 연결이 끊기면 서버가 자동으로 지움
   onValue(dbRef(rdb, '.info/connected'), (snap) => {
     if (snap.val() !== true) return;
     onDisconnect(presenceRef).remove().then(() => dbSet(presenceRef, { name: myNick(), at: dbNow() })).catch((e) => console.warn('접속 표시 실패', e));
   });
-  onValue(dbRef(rdb, `presence/${roomId}`), (snap) => {
+  onValue(dbRef(rdb, `presence/${key}`), (snap) => {
     const list = Object.values(snap.val() || {}).map((p) => (p && typeof p.name === 'string' ? p.name : '?'));
     el.presence.textContent = list.length ? `접속 ${list.length}명 · ${list.join(', ')}` : '';
   }, (e) => console.warn('접속자 불러오기 실패', e));
@@ -431,7 +515,7 @@ async function claimCoHost(code) {
     batch.set(doc(db, 'claims', roomId + '_' + uid), { code: String(code).slice(0, 40) });
     batch.update(roomRef, { coHosts: arrayUnion(uid), ['coHostNames.' + uid]: name });
     await batch.commit();
-    await setBookmarks([{ id: roomId, name: sanitizeRoomName(room.name) || roomId }, ...bookmarks().filter((b) => b.id !== roomId)]).catch(() => {});
+    await setBookmarks([{ id: roomId, name: sanitizeRoomName(room && room.name) || roomId }, ...bookmarks().filter((b) => b.id !== roomId)]).catch(() => {});
     toast('공동 방장이 되었습니다.');
   } catch (e) {
     console.warn('공동 방장 등록 실패', e);
@@ -590,11 +674,40 @@ function setupControls() {
   el.muteBtn.onclick = () => { muted = !muted; applyVolume(); };
   applyVolume();
 
-  // 방 복제: 곡·메모·꾸미기·반복 설정만 새 방으로. 공동 방장·초대 링크·참가자는 복사하지 않음
+  // 입장 암호 (방장만)
+  el.lockBtn.onclick = async () => {
+    if (!isOwner()) return;
+    const lockRef = doc(db, 'roomLocks', roomId);
+    let cur = '';
+    try { if (room.locked === true) { const snap = await getDoc(lockRef); cur = (snap.exists() && snap.data().code) || ''; } }
+    catch (e) { console.warn(e); }
+    const v = prompt('입장 암호 (한글·영어·숫자, 30자까지)\n처음 들어오는 사람은 이 암호를 입력해야 들어올 수 있습니다.\n암호를 바꾸면 이미 들어와 있던 참가자도 새 암호를 다시 입력해야 합니다.\n비우고 확인하면 암호를 없앱니다.', cur);
+    if (v === null) return;
+    const code = normCode(v);
+    if (code === cur) return;
+    try {
+      const batch = writeBatch(db);
+      if (code) {
+        batch.set(lockRef, { code });
+        batch.update(roomRef, { locked: true, lockVer: randomId(8) });
+      } else {
+        batch.update(roomRef, { locked: false, lockVer: randomId(8) });
+        batch.delete(lockRef);
+      }
+      flashLater(code ? '입장 암호를 설정했습니다.' : '입장 암호를 없앴습니다.');
+      await batch.commit();
+    } catch (e) {
+      console.warn(e);
+      flashLater('');
+      toast('입장 암호를 바꾸지 못했습니다.');
+    }
+  };
+
+  // 방 복제: 곡·메모·꾸미기·반복 설정·입장 암호만 새 방으로. 공동 방장·초대 링크·참가자는 복사하지 않음
   el.dupRoom.onclick = async () => {
     const s = current();
     if (!s || !isHost()) return;
-    if (!confirm('이 방을 복제할까요?\n곡·메모·꾸미기만 새 방으로 복사되고, 공동 방장과 초대 링크는 복사되지 않습니다.')) return;
+    if (!confirm('이 방을 복제할까요?\n곡·메모·꾸미기·입장 암호만 새 방으로 복사되고, 공동 방장과 초대 링크는 복사되지 않습니다.')) return;
     el.dupRoom.disabled = true;
     const id = randomId();
     try {
@@ -615,7 +728,15 @@ function setupControls() {
         else theme.bgImage = '';
       }
       const name = s.saved && s.name ? sanitizeRoomName(s.name + ' 복사본') : '';
+      // 입장 암호도 그대로 복사
+      let lock = '';
+      if (room && room.locked === true) {
+        const ls = await getDoc(doc(db, 'roomLocks', roomId));
+        lock = (ls.exists() && ls.data().code) || '';
+        if (lock) await setDoc(doc(db, 'roomLocks', id), { code: lock });
+      }
       await updateDoc(newRef, {
+        ...(lock ? { locked: true, lockVer: randomId(8) } : {}),
         queue: s.queue.map((t) => ({ ...t })),
         theme,
         repeat: s.repeat,
@@ -1051,6 +1172,8 @@ function render(s) {
   el.themeToggle.hidden = !host;
   el.cohostToggle.hidden = !owner;
   el.dupRoom.hidden = !host;
+  el.lockBtn.hidden = !owner;
+  el.lockBtn.textContent = room && room.locked === true ? '🔒 입장 암호' : '입장 암호';
   if (!owner) el.cohostPanel.hidden = true;
   if (!host) el.themePanel.hidden = true;
   el.queueTools.hidden = !host || !s.queue.length;
