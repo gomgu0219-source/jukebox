@@ -29,11 +29,21 @@
       <button id="themeToggle" class="btn small" hidden>꾸미기</button>
       <button id="cohostToggle" class="btn small" hidden>공동 방장</button>
       <button id="dupRoom" class="btn small" hidden title="곡·메모·꾸미기만 복사한 새 방을 만듭니다 (공동 방장·참가자는 복사 안 됨)">방 복제</button>
+      <button id="lockBtn" class="btn small" hidden title="처음 들어오는 사람이 입력해야 하는 암호를 정합니다">입장 암호</button>
       <button id="nickBtn" class="btn small" title="닉네임 바꾸기">닉네임</button>
     </div>
     <p id="presence" class="presence"></p>
 
     <p id="status" class="status">불러오는 중…</p>
+
+    <!-- 입장 암호 입력 -->
+    <form id="lockForm" class="panel lock-form" hidden autocomplete="off">
+      <p>🔒 이 방은 입장 암호가 필요합니다. 방장에게 받은 암호를 입력해 주세요.</p>
+      <div class="lock-row">
+        <input id="lockInput" type="text" maxlength="30" placeholder="입장 암호" autocomplete="off" spellcheck="false">
+        <button id="lockSubmit" class="btn primary">입장</button>
+      </div>
+    </form>
 
     <!-- 방 만들기 화면 -->
     <section id="lobby" hidden>
