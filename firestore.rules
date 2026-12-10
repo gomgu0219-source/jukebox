@@ -5,10 +5,17 @@ service cloud.firestore {
     function roomDoc(roomId) { return get(/databases/$(database)/documents/rooms/$(roomId)).data; }
     // 방장(만든 사람) 또는 공동 방장
     function isHostOf(r) { return r.hostId == request.auth.uid || request.auth.uid in r.get('coHosts', []); }
+    // 입장 암호가 걸린 방: 방장·공동 방장 또는 지금 암호를 맞게 입력한 사람만 들어올 수 있음
+    function knowsCode(roomId) {
+      return exists(/databases/$(database)/documents/members/$(roomId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/members/$(roomId + '_' + request.auth.uid)).data.code
+           == get(/databases/$(database)/documents/roomLocks/$(roomId)).data.code;
+    }
+    function canEnter(roomId, r) { return r.get('locked', false) != true || isHostOf(r) || knowsCode(roomId); }
 
     // 방: 링크(방 코드)를 아는 사람만 읽을 수 있고, 다른 사람 방 목록 조회는 불가
     match /rooms/{roomId} {
-      allow get: if request.auth != null;
+      allow get: if request.auth != null && (resource == null || canEnter(roomId, resource.data));
       // 내가 만든 방 목록 (저장한 방 보기, 1회용 방 정리용)
       allow list: if request.auth != null && resource.data.hostId == request.auth.uid;
 
@@ -30,13 +37,14 @@ service cloud.firestore {
         ||
         // 공동 방장: 방장·공동 방장 목록은 못 바꿈
         (request.auth.uid in resource.data.get('coHosts', [])
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['hostId', 'coHosts', 'coHostNames', 'saved', 'name', 'expiresAt'])
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['hostId', 'coHosts', 'coHostNames', 'saved', 'name', 'expiresAt', 'locked', 'lockVer'])
           && request.resource.data.queue.size() <= 200)
         ||
         // 참가자: 곡이 끝났을 때 다음 곡으로 넘기는 것만 가능 (방장이 정한 곡 끝 시점 이후에만)
         (request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['index', 'startedAt', 'paused', 'pausedPos', 'playId', 'advanceAfter'])
           && request.resource.data.playId == resource.data.playId + 1
+          && canEnter(roomId, resource.data)
           && resource.data.paused == false
           && request.time.toMillis() >= resource.data.get('advanceAfter', 0)
           && request.resource.data.advanceAfter == request.resource.data.startedAt + 60000)
@@ -64,7 +72,7 @@ service cloud.firestore {
 
     // 방에 올린 배경 이미지: 방 사람 누구나 보기, 방장·공동 방장만 올리기
     match /backgrounds/{roomId} {
-      allow read: if request.auth != null;
+      allow read: if request.auth != null && canEnter(roomId, roomDoc(roomId));
       allow write: if request.auth != null && isHostOf(roomDoc(roomId))
         && request.resource.data.data is string
         && request.resource.data.data.size() < 1000000
@@ -76,6 +84,29 @@ service cloud.firestore {
     match /invites/{roomId} {
       allow read, write: if request.auth != null && roomDoc(roomId).hostId == request.auth.uid;
       allow delete: if request.auth != null && (!exists(/databases/$(database)/documents/rooms/$(roomId)) || roomDoc(roomId).hostId == request.auth.uid);
+    }
+
+    // 입장 암호: 방장·공동 방장만 볼 수 있고, 방장만 정하거나 없앨 수 있음
+    match /roomLocks/{roomId} {
+      allow read: if request.auth != null && isHostOf(roomDoc(roomId));
+      allow create, update: if request.auth != null && roomDoc(roomId).hostId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['code'])
+        && request.resource.data.code is string
+        && request.resource.data.code.size() >= 1 && request.resource.data.code.size() <= 30;
+      allow delete: if request.auth != null && (!exists(/databases/$(database)/documents/rooms/$(roomId)) || roomDoc(roomId).hostId == request.auth.uid);
+    }
+
+    // 입장 암호 입력: 각자 자기 것만, 암호가 맞을 때만 저장됨 (틀리면 거절)
+    match /members/{memberId} {
+      allow read: if request.auth != null
+        && memberId.split('_').size() == 2 && memberId.split('_')[1] == request.auth.uid;
+      allow create, update: if request.auth != null
+        && memberId.split('_').size() == 2
+        && memberId.split('_')[1] == request.auth.uid
+        && request.resource.data.keys().hasOnly(['code'])
+        && request.resource.data.code is string
+        && exists(/databases/$(database)/documents/roomLocks/$(memberId.split('_')[0]))
+        && request.resource.data.code == get(/databases/$(database)/documents/roomLocks/$(memberId.split('_')[0])).data.code;
     }
 
     // 초대 코드 제출: 각자 자기 것만 쓰기 (읽기 불가)
