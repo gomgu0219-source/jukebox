@@ -388,3 +388,15 @@ export function diffPatch(before, after) {
   }
   return patch;
 }
+
+// 재생 위치를 강제로 옮길지 (옮길 때마다 소리가 잠깐 끊기므로 꼭 필요할 때만)
+// drift: 내 위치 - 맞춰야 할 위치(초), sincePlayMs: 재생이 (다시) 시작된 뒤 지난 시간, sinceSeekMs: 마지막으로 옮긴 뒤 지난 시간
+export const RESYNC_SMALL = 3;     // 이보다 적게 어긋나면 그대로 둠
+export const RESYNC_BIG = 8;       // 이보다 많이 어긋나면 바로 맞춤
+export const RESYNC_SETTLE_MS = 5000;  // 재생 시작·버퍼링 직후, 옮긴 직후에는 이만큼 기다림
+export function shouldResync({ drift, sincePlayMs, sinceSeekMs }) {
+  const d = Math.abs(drift);
+  if (d > RESYNC_BIG) return true;
+  if (d <= RESYNC_SMALL) return false;
+  return sincePlayMs >= RESYNC_SETTLE_MS && sinceSeekMs >= RESYNC_SETTLE_MS;
+}
