@@ -13,7 +13,7 @@ import {
 import { firebaseConfig } from './config.js';
 import {
   parseYouTubeId, parseYouTubeList, randomId, initialRoom, expectedPosition, reduce, diffPatch, UNPLAYABLE_ERRORS,
-  sanitizeTheme, sanitizeMemo, sanitizeRoomName, THEME_BG, DEFAULT_THEME, isHostOf, shuffledOrder,
+  sanitizeTheme, sanitizeMemo, sanitizeRoomName, THEME_BG, DEFAULT_THEME, isHostOf, shuffledOrder, shouldResync,
 } from './logic.js';
 
 // ───────── 설정값 ─────────
@@ -58,6 +58,8 @@ let loadedKey = null;     // 플레이어에 올라가 있는 곡의 key
 let endedFor = -1;        // 같은 곡 종료를 두 번 처리하지 않기 위함
 let errorFor = '';
 let localRetries = 0;
+let playStartedAt = 0;    // 재생이 (다시) 시작된 시각 (버퍼링 직후 바로 위치를 옮기지 않기 위함)
+let lastSeekAt = 0;       // 마지막으로 위치를 옮긴 시각
 let userData = {};        // users/{uid} 문서 (저장·참가한 방 목록)
 let queueDirty = false;
 let memos = {};           // 곡 key → 메모 (방장·공동 방장만 읽고 쓸 수 있는 별도 문서)
@@ -1000,6 +1002,7 @@ function onPlayerState(e) {
   if (e.data === YT.PlayerState.ENDED) handleEnded();
   if (e.data === YT.PlayerState.PLAYING) {
     localRetries = 0;
+    playStartedAt = performance.now();
     const track = s && s.queue[s.index];
     const data = player.getVideoData() || {};
     const dur = player.getDuration() || 0;
@@ -1122,7 +1125,15 @@ function keepInSync(s) {
   }
   if (st === YT.PlayerState.BUFFERING) return;
   if (!dur || exp < dur - 1) {
-    if (Math.abs((player.getCurrentTime() || 0) - exp) > SYNC_TOLERANCE) player.seekTo(exp, true);
+    // 조금 어긋난 정도로는 옮기지 않음 (옮길 때마다 다시 불러오느라 소리가 끊김)
+    const now = performance.now();
+    const drift = (player.getCurrentTime() || 0) - exp;
+    if (st === YT.PlayerState.PLAYING
+      ? shouldResync({ drift, sincePlayMs: now - playStartedAt, sinceSeekMs: now - lastSeekAt })
+      : Math.abs(drift) > SYNC_TOLERANCE) {
+      lastSeekAt = now;
+      player.seekTo(exp, true);
+    }
   }
   const finished = st === YT.PlayerState.ENDED && dur && exp >= dur - 1;
   if (st !== YT.PlayerState.PLAYING && !finished) { player.playVideo(); checkAutoplay(); }
