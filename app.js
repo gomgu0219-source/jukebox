@@ -21,8 +21,8 @@ const SYNC_TOLERANCE = 1.5;   // 이 초 이상 어긋나면 위치를 맞춤
 const SYNC_INTERVAL = 2000;   // 위치 확인 주기(ms)
 const CLOCK_INTERVAL = 10 * 60 * 1000;
 const ONE_TIME_ROOM_MS = 12 * 3600 * 1000; // 저장 안 한 방은 마지막 사용 후 12시간 뒤 자동 삭제
-// 유튜브 공식 '개인정보 보호 강화 모드' 플레이어 (광고가 나오더라도 맞춤 광고가 아님)
-const YT_HOST = 'https://www.youtube-nocookie.com';
+// 와치투게더와 같은 일반 유튜브 플레이어 (youtube.com/embed)
+const YT_HOST = 'https://www.youtube.com';
 const REPEAT_LABEL = { off: '반복: 끔', all: '반복: 전체', one: '반복: 한 곡' };
 
 const $ = (id) => document.getElementById(id);
